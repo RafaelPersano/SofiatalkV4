@@ -1,0 +1,288 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile & SaaS Trial/Usage",
+      "description": "Authenticated user account, SaaS subscription plan, 3-day/1000-token/1h trial tracking, LGPD acceptance, and accumulated AI token & hosting request consumption metrics.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "accountType": { "type": "string", "enum": ["merchant", "customer"] },
+        "planId": { "type": "string", "enum": ["free", "pro", "business"] },
+        "monthlyTokenLimit": { "type": "integer" },
+        "monthlyRequestLimit": { "type": "integer" },
+        "promptTokens": { "type": "integer" },
+        "outputTokens": { "type": "integer" },
+        "audioTokens": { "type": "integer" },
+        "hostingRequests": { "type": "integer" },
+        "usageTokensTotal": { "type": "integer" },
+        "activeUsageSeconds": { "type": "integer" },
+        "aiCostBrl": { "type": "number" },
+        "hostingCostBrl": { "type": "number" },
+        "estimatedCostBrl": { "type": "number" },
+        "billingCycle": { "type": "string" },
+        "lgpdAccepted": { "type": "boolean" },
+        "lgpdVersion": { "type": "string" },
+        "lgpdAcceptedAt": { "type": "string", "format": "date-time" },
+        "trialStartedAt": { "type": "string", "format": "date-time" },
+        "trialExpiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "planId",
+        "monthlyTokenLimit",
+        "monthlyRequestLimit",
+        "promptTokens",
+        "outputTokens",
+        "audioTokens",
+        "hostingRequests",
+        "usageTokensTotal",
+        "estimatedCostBrl",
+        "billingCycle",
+        "createdAt",
+        "updatedAt",
+        "lastActiveAt"
+      ]
+    },
+    "UsageEvent": {
+      "title": "Usage Event Log",
+      "description": "Immutable append-only metering event recording Gemini tokens, hosting requests, active compute seconds, and admin viability tests.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string", "format": "email" },
+        "category": {
+          "type": "string",
+          "enum": [
+            "live_voice",
+            "study_topic",
+            "study_link",
+            "study_file",
+            "avatar_analyze",
+            "hosting_request",
+            "lead_keypoints",
+            "admin_usage_test"
+          ]
+        },
+        "endpoint": { "type": "string" },
+        "promptTokens": { "type": "integer" },
+        "outputTokens": { "type": "integer" },
+        "audioTokens": { "type": "integer" },
+        "hostingRequests": { "type": "integer" },
+        "activeSeconds": { "type": "integer" },
+        "usageTokens": { "type": "integer" },
+        "aiCostBrl": { "type": "number" },
+        "hostingCostBrl": { "type": "number" },
+        "estimatedCostBrl": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "category",
+        "endpoint",
+        "promptTokens",
+        "outputTokens",
+        "audioTokens",
+        "hostingRequests",
+        "usageTokens",
+        "estimatedCostBrl",
+        "createdAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "Admin Role Record",
+      "description": "Explicit admin RBAC record granting access to view all users, run usage viability tests, and manage SaaS plans.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "SharedAvatar": {
+      "title": "Shareable Commercial Avatar",
+      "description": "User-owned avatar (up to 10 per user) with niche modality, company logo on clothing, menu/service catalog, and public WhatsApp/social share link.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "ownerEmail": { "type": "string", "format": "email" },
+        "ownerName": { "type": "string" },
+        "name": { "type": "string" },
+        "businessName": { "type": "string" },
+        "modality": {
+          "type": "string",
+          "enum": [
+            "general",
+            "tech-training",
+            "property-maintenance",
+            "food-pizza",
+            "food-burger",
+            "food-sweets"
+          ]
+        },
+        "whatsappNumber": { "type": "string" },
+        "welcomeMessage": { "type": "string" },
+        "catalogItems": { "type": "array" },
+        "avatarConfig": { "type": "object" },
+        "isPublic": { "type": "boolean" },
+        "shareViews": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "ownerEmail",
+        "name",
+        "businessName",
+        "modality",
+        "catalogItems",
+        "avatarConfig",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClientLead": {
+      "title": "Client Lead & AI Key Points",
+      "description": "PII-protected lead record collected by a shared avatar from an interacting client, including AI-generated key points.",
+      "type": "object",
+      "properties": {
+        "avatarId": { "type": "string" },
+        "avatarName": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "modality": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientContact": { "type": "string" },
+        "selectedItems": { "type": "array" },
+        "summary": { "type": "string" },
+        "keyPoints": { "type": "array" },
+        "clientIntent": { "type": "string" },
+        "estimatedTicket": { "type": "string" },
+        "transcriptPreview": { "type": "string" },
+        "status": { "type": "string", "enum": ["new", "contacted", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "avatarId",
+        "avatarName",
+        "ownerId",
+        "modality",
+        "clientName",
+        "summary",
+        "keyPoints",
+        "status",
+        "createdAt"
+      ]
+    },
+    "Order": {
+      "title": "Consolidated Order & Kanban Ticket",
+      "description": "Sequential customer order captured during avatar conversation with name, address, payment method, consolidated items, and Kanban production stage.",
+      "type": "object",
+      "properties": {
+        "sequenceNumber": { "type": "integer" },
+        "orderCode": { "type": "string", "maxLength": 24 },
+        "merchantId": { "type": "string", "maxLength": 128 },
+        "merchantName": { "type": "string", "maxLength": 100 },
+        "avatarId": { "type": "string", "maxLength": 128 },
+        "avatarName": { "type": "string", "maxLength": 80 },
+        "businessName": { "type": "string", "maxLength": 90 },
+        "modality": {
+          "type": "string",
+          "enum": [
+            "general",
+            "tech-training",
+            "property-maintenance",
+            "food-pizza",
+            "food-burger",
+            "food-sweets"
+          ]
+        },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "deliveryAddress": { "type": "string", "maxLength": 260 },
+        "deliveryDate": { "type": "string", "maxLength": 40 },
+        "deliveryWindow": { "type": "string", "maxLength": 60 },
+        "deliveryEstimate": { "type": "string", "maxLength": 60 },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["pix", "credit_card", "debit_card", "cash", "transfer", "pending"]
+        },
+        "paymentDetails": { "type": "string", "maxLength": 160 },
+        "items": { "type": "array" },
+        "totalBrl": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "kanbanStatus": {
+          "type": "string",
+          "enum": ["new", "preparing", "ready", "delivering", "completed", "cancelled"]
+        },
+        "source": { "type": "string", "enum": ["voice_live", "drawer_form"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sequenceNumber",
+        "orderCode",
+        "merchantId",
+        "merchantName",
+        "avatarId",
+        "avatarName",
+        "businessName",
+        "modality",
+        "customerId",
+        "customerName",
+        "customerPhone",
+        "deliveryAddress",
+        "paymentMethod",
+        "paymentDetails",
+        "items",
+        "totalBrl",
+        "notes",
+        "summary",
+        "kanbanStatus",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User account profiles, SaaS plans, accountType (merchant/customer), LGPD consent, trial limits, and AI/hosting usage counters."
+    },
+    "/usageEvents/{eventId}": {
+      "schema": "UsageEvent",
+      "description": "Append-only AI token, hosting request, and admin-only viability test records."
+    },
+    "/admins/{userId}": {
+      "schema": "AdminRecord",
+      "description": "Administrator registry for RBAC authorization."
+    },
+    "/avatars/{avatarId}": {
+      "schema": "SharedAvatar",
+      "description": "Shareable user avatars (up to 10 per user) publicly readable by single-doc ID for client links."
+    },
+    "/leads/{leadId}": {
+      "schema": "ClientLead",
+      "description": "PII-protected client leads and AI Key Points collected by shared avatars (readable only by owner or admin)."
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Sequential customer orders for the Merchant Kanban production pipeline (readable by Admin, owning Merchant, and placing Customer)."
+    }
+  }
+}

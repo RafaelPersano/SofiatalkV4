@@ -1,0 +1,7 @@
+node_modules
+dist
+.git
+*.log
+.env.local
+firestore.rules.test.ts
+security_spec.md

@@ -1,0 +1,11 @@
+{
+  "name": "Remix sofiatalk v4",
+  "description": "An interactive conversational agent that displays a dynamic face with facial expressions and lip-syncing, powered by the Gemini Live API for real-time voice interactions.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

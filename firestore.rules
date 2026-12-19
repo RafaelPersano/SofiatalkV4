@@ -1,0 +1,732 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Helper Functions (Auth, 3-Role RBAC, Validation Blueprints)
+    // =========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isAuthenticated() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isBootstrapAdmin() {
+      return isEmailVerified()
+        && (
+          request.auth.token.email == 'corretorpersano@gmail.com'
+          || request.auth.token.email == 'corretorpersano@gmail.com.br'
+        );
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        isBootstrapAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonNegInt(val) {
+      return val is int && val >= 0;
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isValidPlanId(planId) {
+      return planId in ['free', 'pro', 'business'];
+    }
+
+    function isValidPlanQuota(planId, tokenLimit, reqLimit) {
+      return (planId == 'free' && tokenLimit == 1000 && reqLimit == 50)
+        || (planId == 'pro' && tokenLimit == 500000 && reqLimit == 2000)
+        || (planId == 'business' && tokenLimit == 2500000 && reqLimit == 15000);
+    }
+
+    function isValidBillingCycle(cycle) {
+      return cycle is string && cycle.size() == 7 && cycle.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$');
+    }
+
+    function isValidModality(mod) {
+      return mod in [
+        'general',
+        'tech-training',
+        'property-maintenance',
+        'food-pizza',
+        'food-burger',
+        'food-sweets'
+      ];
+    }
+
+    function isValidUsageCategory(cat) {
+      return cat in [
+        'live_voice',
+        'study_topic',
+        'study_link',
+        'study_file',
+        'avatar_analyze',
+        'hosting_request',
+        'lead_keypoints',
+        'admin_usage_test'
+      ];
+    }
+
+    function isValidKanbanStatus(st) {
+      return st in ['new', 'preparing', 'ready', 'delivering', 'completed', 'cancelled'];
+    }
+
+    function isValidPaymentMethod(pm) {
+      return pm in ['pix', 'credit_card', 'debit_card', 'cash', 'transfer', 'pending'];
+    }
+
+    function isValidUserProfileShape(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'role',
+          'planId',
+          'monthlyTokenLimit',
+          'monthlyRequestLimit',
+          'promptTokens',
+          'outputTokens',
+          'audioTokens',
+          'hostingRequests',
+          'usageTokensTotal',
+          'estimatedCostBrl',
+          'billingCycle',
+          'createdAt',
+          'updatedAt',
+          'lastActiveAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'role',
+          'accountType',
+          'planId',
+          'monthlyTokenLimit',
+          'monthlyRequestLimit',
+          'promptTokens',
+          'outputTokens',
+          'audioTokens',
+          'hostingRequests',
+          'usageTokensTotal',
+          'activeUsageSeconds',
+          'aiCostBrl',
+          'hostingCostBrl',
+          'estimatedCostBrl',
+          'billingCycle',
+          'lgpdAccepted',
+          'lgpdVersion',
+          'lgpdAcceptedAt',
+          'trialStartedAt',
+          'trialExpiresAt',
+          'createdAt',
+          'updatedAt',
+          'lastActiveAt'
+        ])
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && data.role in ['user', 'admin']
+        && (!('accountType' in data) || data.accountType in ['merchant', 'customer'])
+        && isValidPlanId(data.planId)
+        && isValidPlanQuota(data.planId, data.monthlyTokenLimit, data.monthlyRequestLimit)
+        && isNonNegInt(data.promptTokens)
+        && isNonNegInt(data.outputTokens)
+        && isNonNegInt(data.audioTokens)
+        && isNonNegInt(data.hostingRequests)
+        && isNonNegInt(data.usageTokensTotal)
+        && (!('activeUsageSeconds' in data) || isNonNegInt(data.activeUsageSeconds))
+        && (!('aiCostBrl' in data) || isNonNegNumber(data.aiCostBrl))
+        && (!('hostingCostBrl' in data) || isNonNegNumber(data.hostingCostBrl))
+        && isNonNegNumber(data.estimatedCostBrl)
+        && isValidBillingCycle(data.billingCycle)
+        && (!('lgpdAccepted' in data) || data.lgpdAccepted is bool)
+        && (!('lgpdVersion' in data) || (data.lgpdVersion is string && data.lgpdVersion.size() <= 20))
+        && (!('lgpdAcceptedAt' in data) || data.lgpdAcceptedAt is timestamp)
+        && (!('trialStartedAt' in data) || data.trialStartedAt is timestamp)
+        && (!('trialExpiresAt' in data) || data.trialExpiresAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.lastActiveAt is timestamp;
+    }
+
+    function isValidUsageEvent(data) {
+      return data.keys().hasAll([
+          'userId',
+          'userEmail',
+          'category',
+          'endpoint',
+          'promptTokens',
+          'outputTokens',
+          'audioTokens',
+          'hostingRequests',
+          'usageTokens',
+          'estimatedCostBrl',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'userEmail',
+          'category',
+          'endpoint',
+          'promptTokens',
+          'outputTokens',
+          'audioTokens',
+          'hostingRequests',
+          'activeSeconds',
+          'usageTokens',
+          'aiCostBrl',
+          'hostingCostBrl',
+          'estimatedCostBrl',
+          'createdAt'
+        ])
+        && data.userId is string && data.userId == request.auth.uid
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 254
+        && isValidUsageCategory(data.category)
+        && (data.category != 'admin_usage_test' || isAdmin())
+        && data.endpoint is string && data.endpoint.size() >= 1 && data.endpoint.size() <= 120
+        && isNonNegInt(data.promptTokens) && data.promptTokens <= 500000
+        && isNonNegInt(data.outputTokens) && data.outputTokens <= 500000
+        && isNonNegInt(data.audioTokens) && data.audioTokens <= 500000
+        && isNonNegInt(data.hostingRequests) && data.hostingRequests <= 100
+        && (!('activeSeconds' in data) || (isNonNegInt(data.activeSeconds) && data.activeSeconds <= 7200))
+        && isNonNegInt(data.usageTokens) && data.usageTokens <= 1500000
+        && (!('aiCostBrl' in data) || (isNonNegNumber(data.aiCostBrl) && data.aiCostBrl <= 500))
+        && (!('hostingCostBrl' in data) || (isNonNegNumber(data.hostingCostBrl) && data.hostingCostBrl <= 500))
+        && isNonNegNumber(data.estimatedCostBrl) && data.estimatedCostBrl <= 500
+        && data.createdAt == request.time;
+    }
+
+    function isValidAvatarDoc(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'ownerEmail',
+          'ownerName',
+          'name',
+          'businessName',
+          'modality',
+          'whatsappNumber',
+          'welcomeMessage',
+          'catalogItems',
+          'avatarConfig',
+          'isPublic',
+          'shareViews',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'ownerEmail',
+          'ownerName',
+          'name',
+          'businessName',
+          'modality',
+          'whatsappNumber',
+          'welcomeMessage',
+          'catalogItems',
+          'avatarConfig',
+          'isPublic',
+          'shareViews',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 254
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 90
+        && isValidModality(data.modality)
+        && data.whatsappNumber is string && data.whatsappNumber.size() <= 24
+        && data.welcomeMessage is string && data.welcomeMessage.size() <= 320
+        && data.catalogItems is list && data.catalogItems.size() <= 16
+        && (data.catalogItems.size() == 0 || data.catalogItems[0] is map)
+        && data.avatarConfig is map
+        && data.isPublic is bool
+        && isNonNegInt(data.shareViews)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeadDoc(data) {
+      return data.keys().hasAll([
+          'avatarId',
+          'avatarName',
+          'ownerId',
+          'modality',
+          'clientName',
+          'clientContact',
+          'selectedItems',
+          'summary',
+          'keyPoints',
+          'clientIntent',
+          'estimatedTicket',
+          'transcriptPreview',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'avatarId',
+          'avatarName',
+          'ownerId',
+          'modality',
+          'clientName',
+          'clientContact',
+          'selectedItems',
+          'summary',
+          'keyPoints',
+          'clientIntent',
+          'estimatedTicket',
+          'transcriptPreview',
+          'status',
+          'createdAt'
+        ])
+        && isValidId(data.avatarId)
+        && data.avatarName is string && data.avatarName.size() >= 1 && data.avatarName.size() <= 80
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isValidModality(data.modality)
+        && data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 100
+        && data.clientContact is string && data.clientContact.size() <= 80
+        && data.selectedItems is list && data.selectedItems.size() <= 15
+        && (data.selectedItems.size() == 0 || data.selectedItems[0] is string)
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 600
+        && data.keyPoints is list && data.keyPoints.size() <= 10
+        && (data.keyPoints.size() == 0 || data.keyPoints[0] is string)
+        && data.clientIntent is string && data.clientIntent.size() <= 120
+        && data.estimatedTicket is string && data.estimatedTicket.size() <= 60
+        && data.transcriptPreview is string && data.transcriptPreview.size() <= 1500
+        && data.status in ['new', 'contacted', 'closed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOrderDoc(data) {
+      return data.keys().hasAll([
+          'sequenceNumber',
+          'orderCode',
+          'merchantId',
+          'merchantName',
+          'avatarId',
+          'avatarName',
+          'businessName',
+          'modality',
+          'customerId',
+          'customerName',
+          'customerPhone',
+          'deliveryAddress',
+          'paymentMethod',
+          'paymentDetails',
+          'items',
+          'totalBrl',
+          'notes',
+          'summary',
+          'kanbanStatus',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sequenceNumber',
+          'orderCode',
+          'merchantId',
+          'merchantName',
+          'avatarId',
+          'avatarName',
+          'businessName',
+          'modality',
+          'customerId',
+          'customerName',
+          'customerPhone',
+          'deliveryAddress',
+          'deliveryDate',
+          'deliveryWindow',
+          'deliveryEstimate',
+          'paymentMethod',
+          'paymentDetails',
+          'items',
+          'totalBrl',
+          'notes',
+          'summary',
+          'kanbanStatus',
+          'source',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.sequenceNumber is int && data.sequenceNumber >= 1 && data.sequenceNumber <= 9999999
+        && data.orderCode is string && data.orderCode.size() >= 2 && data.orderCode.size() <= 24
+        && isValidId(data.merchantId)
+        && data.merchantName is string && data.merchantName.size() >= 1 && data.merchantName.size() <= 100
+        && isValidId(data.avatarId)
+        && data.avatarName is string && data.avatarName.size() >= 1 && data.avatarName.size() <= 80
+        && data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 90
+        && isValidModality(data.modality)
+        && data.customerId is string && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.customerPhone is string && data.customerPhone.size() <= 40
+        && data.deliveryAddress is string && data.deliveryAddress.size() <= 260
+        && (!('deliveryDate' in data) || (data.deliveryDate is string && data.deliveryDate.size() <= 40))
+        && (!('deliveryWindow' in data) || (data.deliveryWindow is string && data.deliveryWindow.size() <= 60))
+        && (!('deliveryEstimate' in data) || (data.deliveryEstimate is string && data.deliveryEstimate.size() <= 60))
+        && isValidPaymentMethod(data.paymentMethod)
+        && data.paymentDetails is string && data.paymentDetails.size() <= 160
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 30
+        && data.items[0] is map
+        && isNonNegNumber(data.totalBrl) && data.totalBrl <= 9999999
+        && data.notes is string && data.notes.size() <= 500
+        && data.summary is string && data.summary.size() <= 400
+        && isValidKanbanStatus(data.kanbanStatus)
+        && data.source in ['voice_live', 'drawer_form']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // /admins/{userId} — Explicit Admin Role Registry
+    // =========================================================================
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isAdmin()
+        && incoming().keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && incoming().uid == userId
+        && incoming().email is string && incoming().email.size() <= 254
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // =========================================================================
+    // /users/{userId} — User Account, Role/AccountType, SaaS Trial/Plan, LGPD
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isEmailVerified()
+        && isValidUserProfileShape(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && (
+          (
+            incoming().role == 'user'
+            && incoming().planId == 'free'
+            && incoming().monthlyTokenLimit == 1000
+            && incoming().monthlyRequestLimit == 50
+          )
+          || (
+            isBootstrapAdmin()
+            && incoming().role == 'admin'
+            && isValidPlanId(incoming().planId)
+          )
+        )
+        && incoming().promptTokens == 0
+        && incoming().outputTokens == 0
+        && incoming().audioTokens == 0
+        && incoming().hostingRequests == 0
+        && incoming().usageTokensTotal == 0
+        && (!('activeUsageSeconds' in incoming()) || incoming().activeUsageSeconds == 0)
+        && (!('aiCostBrl' in incoming()) || incoming().aiCostBrl == 0)
+        && (!('hostingCostBrl' in incoming()) || incoming().hostingCostBrl == 0)
+        && incoming().estimatedCostBrl == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().lastActiveAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidUserProfileShape(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action 1: Owner updates display metadata or switches merchant/customer mode
+          (
+            isOwner(userId)
+            && isEmailVerified()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'accountType', 'updatedAt', 'lastActiveAt'])
+            && incoming().role == existing().role
+            && incoming().updatedAt == request.time
+            && incoming().lastActiveAt == request.time
+          )
+          ||
+          // Action 2: Owner switches SaaS plan with mandatory LGPD acceptance
+          (
+            isOwner(userId)
+            && isEmailVerified()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'planId',
+              'monthlyTokenLimit',
+              'monthlyRequestLimit',
+              'lgpdAccepted',
+              'lgpdVersion',
+              'lgpdAcceptedAt',
+              'updatedAt',
+              'lastActiveAt'
+            ])
+            && incoming().role == existing().role
+            && incoming().lgpdAccepted == true
+            && incoming().lgpdAcceptedAt == request.time
+            && incoming().updatedAt == request.time
+            && incoming().lastActiveAt == request.time
+          )
+          ||
+          // Action 3: Owner records monotonic usage increment (tokens + hosting + active seconds)
+          (
+            isOwner(userId)
+            && isEmailVerified()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'promptTokens',
+              'outputTokens',
+              'audioTokens',
+              'hostingRequests',
+              'usageTokensTotal',
+              'activeUsageSeconds',
+              'aiCostBrl',
+              'hostingCostBrl',
+              'estimatedCostBrl',
+              'updatedAt',
+              'lastActiveAt'
+            ])
+            && incoming().role == existing().role
+            && incoming().planId == existing().planId
+            && incoming().promptTokens >= existing().promptTokens
+            && incoming().outputTokens >= existing().outputTokens
+            && incoming().audioTokens >= existing().audioTokens
+            && incoming().hostingRequests >= existing().hostingRequests
+            && incoming().usageTokensTotal >= existing().usageTokensTotal
+            && incoming().estimatedCostBrl >= existing().estimatedCostBrl
+            && (
+              !('activeUsageSeconds' in existing())
+              || !('activeUsageSeconds' in incoming())
+              || incoming().activeUsageSeconds >= existing().activeUsageSeconds
+            )
+            && (incoming().usageTokensTotal - existing().usageTokensTotal) <= 1500000
+            && (incoming().hostingRequests - existing().hostingRequests) <= 100
+            && incoming().updatedAt == request.time
+            && incoming().lastActiveAt == request.time
+          )
+          ||
+          // Action 4: Admin manages plan, limits, role, accountType, or billing/trial cycle reset
+          (
+            isAdmin()
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // =========================================================================
+    // /usageEvents/{eventId} — Immutable AI + Hosting + Admin Test Metering Log
+    // =========================================================================
+    match /usageEvents/{eventId} {
+      allow get: if isValidId(eventId) && isAuthenticated() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isAuthenticated() && (
+        isAdmin() || resource.data.userId == request.auth.uid
+      );
+
+      allow create: if isValidId(eventId)
+        && isEmailVerified()
+        && isValidUsageEvent(incoming())
+        && incoming().userEmail == request.auth.token.email;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // /avatars/{avatarId} — Merchant Avatars (up to 10) Shareable via Public Link
+    // =========================================================================
+    match /avatars/{avatarId} {
+      allow get: if isValidId(avatarId) && (
+        existing().isPublic == true
+        || (isAuthenticated() && (existing().ownerId == request.auth.uid || isAdmin()))
+      );
+
+      allow list: if isAuthenticated() && (
+        isAdmin() || resource.data.ownerId == request.auth.uid
+      );
+
+      allow create: if isValidId(avatarId)
+        && isEmailVerified()
+        && isValidAvatarDoc(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().ownerEmail == request.auth.token.email
+        && incoming().shareViews == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(avatarId)
+        && isEmailVerified()
+        && isValidAvatarDoc(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow delete: if isValidId(avatarId)
+        && isAuthenticated()
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // =========================================================================
+    // /leads/{leadId} — PII-Protected Client Leads & AI Key Points
+    // =========================================================================
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && isAuthenticated() && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isAuthenticated() && (
+        isAdmin() || resource.data.ownerId == request.auth.uid
+      );
+
+      allow create: if isValidId(leadId)
+        && isValidLeadDoc(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && (
+          (
+            exists(/databases/$(database)/documents/avatars/$(incoming().avatarId))
+            && get(/databases/$(database)/documents/avatars/$(incoming().avatarId)).data.isPublic == true
+            && get(/databases/$(database)/documents/avatars/$(incoming().avatarId)).data.ownerId == incoming().ownerId
+          )
+          ||
+          (
+            isEmailVerified()
+            && incoming().ownerId == request.auth.uid
+          )
+        );
+
+      allow update: if isValidId(leadId)
+        && isAuthenticated()
+        && isValidLeadDoc(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().avatarId == existing().avatarId
+        && incoming().createdAt == existing().createdAt
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && incoming().status in ['new', 'contacted', 'closed'];
+
+      allow delete: if isValidId(leadId)
+        && isAuthenticated()
+        && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // =========================================================================
+    // /orders/{orderId} — Sequential Orders, Consumer Status & Merchant Kanban
+    // =========================================================================
+    match /orders/{orderId} {
+      // PII-protected: Only Admin, owning Merchant, or placing Consumer can read
+      allow get: if isValidId(orderId) && isAuthenticated() && (
+        isAdmin()
+        || existing().merchantId == request.auth.uid
+        || (existing().customerId != '' && existing().customerId == request.auth.uid)
+      );
+
+      // Query-enforced list: Admin sees all; Merchant sees their store's orders; Consumer sees own orders
+      allow list: if isAuthenticated() && (
+        isAdmin()
+        || resource.data.merchantId == request.auth.uid
+        || resource.data.customerId == request.auth.uid
+      );
+
+      // Create: Consumer ordering from a valid public shared avatar, OR verified user creating on own workspace
+      allow create: if isValidId(orderId)
+        && isValidOrderDoc(incoming())
+        && incoming().kanbanStatus == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAuthenticated() && incoming().customerId == request.auth.uid)
+          || (!isAuthenticated() && incoming().customerId == '')
+        )
+        && (
+          (
+            exists(/databases/$(database)/documents/avatars/$(incoming().avatarId))
+            && get(/databases/$(database)/documents/avatars/$(incoming().avatarId)).data.isPublic == true
+            && get(/databases/$(database)/documents/avatars/$(incoming().avatarId)).data.ownerId == incoming().merchantId
+          )
+          ||
+          (
+            isEmailVerified()
+            && incoming().merchantId == request.auth.uid
+          )
+        );
+
+      // Update: Validation blueprint first; Merchant moves Kanban stages & updates delivery schedule/notes (non-terminal); Admin override
+      allow update: if isValidId(orderId)
+        && isAuthenticated()
+        && isValidOrderDoc(incoming())
+        && incoming().merchantId == existing().merchantId
+        && incoming().avatarId == existing().avatarId
+        && incoming().sequenceNumber == existing().sequenceNumber
+        && incoming().orderCode == existing().orderCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Merchant moves card along Kanban pipeline or updates delivery schedule/notes/payment details (non-terminal only)
+          (
+            isEmailVerified()
+            && existing().merchantId == request.auth.uid
+            && !(existing().kanbanStatus in ['completed', 'cancelled'])
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'kanbanStatus',
+              'notes',
+              'paymentDetails',
+              'deliveryDate',
+              'deliveryWindow',
+              'deliveryEstimate',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Admin override (can update or reopen any order stage)
+          isAdmin()
+        );
+
+      allow delete: if isValidId(orderId)
+        && isAuthenticated()
+        && (existing().merchantId == request.auth.uid || isAdmin());
+    }
+  }
+}
