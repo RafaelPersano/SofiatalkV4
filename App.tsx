@@ -7,6 +7,10 @@ import {
   TranscriptMessage,
   Sentiment,
   AvatarConfig,
+  BrazilRegionId,
+  BroadcastReport,
+  NewsCategory,
+  NewsImageItem,
   OrderDraft,
   OrderItem,
   OrderKanbanStatus,
@@ -17,15 +21,107 @@ import {
   StudyMaterial,
 } from './types';
 import Face from './components/Face';
+import LiveCityVideoBackdrop from './components/LiveCityVideoBackdrop';
+import NewsImageMonitor from './components/NewsImageMonitor';
+import TalkShowStage from './components/TalkShowStage';
 import { encode, decode, decodeAudioData, float32ToPcm16Bytes } from './utils';
+import {
+  clearAudioLipSyncTimeline,
+  getSynchronizedLipSyncSample,
+  playStreamingGeminiVoice,
+  registerAudioLipSyncBuffer,
+  StreamVoiceHandle,
+} from './utils/streamingAudioPlayer';
 
-const LiveOrderCardOverlay = React.lazy(() => import('./components/LiveOrderCardOverlay'));
-const AvatarCustomizer = React.lazy(() => import('./components/AvatarCustomizer'));
-const StudyPanel = React.lazy(() => import('./components/StudyPanel'));
-const SaasAccountPanel = React.lazy(() => import('./components/SaasAccountPanel'));
-const ClientLeadDrawer = React.lazy(() => import('./components/ClientLeadDrawer'));
-const OrderKanbanBoard = React.lazy(() => import('./components/OrderKanbanBoard'));
-const ConsumerCartStatusView = React.lazy(() => import('./components/ConsumerCartStatusView'));
+type SoloCameraShot = 'wide' | 'medium' | 'close' | 'intense' | 'angle';
+
+const SOLO_CAMERA_LABELS: Record<SoloCameraShot, string> = {
+  wide: 'Plano Bancada',
+  medium: 'Plano Médio',
+  close: 'Close Jornal',
+  intense: 'Super Close · Clímax',
+  angle: 'Corte Lateral · Câm 2',
+};
+
+function computeSoloAvatarFaceCenterY(cameraHeight: number): number {
+  const stops = [
+    { t: 0, y: 34, h: 308 },
+    { t: 0.25, y: 24, h: 416 },
+    { t: 0.5, y: 16, h: 510 },
+    { t: 0.75, y: 12, h: 660 },
+    { t: 1, y: 12, h: 1068 },
+  ];
+  const clamped = Math.max(0, Math.min(1, cameraHeight));
+  let a = stops[0];
+  let b = stops[stops.length - 1];
+  for (let i = 0; i < stops.length - 1; i++) {
+    if (clamped >= stops[i].t && clamped <= stops[i + 1].t) {
+      a = stops[i];
+      b = stops[i + 1];
+      break;
+    }
+  }
+  const localT = b.t > a.t ? (clamped - a.t) / (b.t - a.t) : 0;
+  const vbY = a.y + (b.y - a.y) * localT;
+  const vbH = a.h + (b.h - a.h) * localT;
+  // Face center sits around SVG Y ≈ 194 across both male and female reporter rigs
+  return Math.max(12, Math.min(42, ((194 - vbY) / vbH) * 100));
+}
+
+function getSoloCameraTransform(shot: SoloCameraShot, cameraHeight: number): React.CSSProperties {
+  const faceY = computeSoloAvatarFaceCenterY(cameraHeight);
+  const mediumOriginY = Math.min(48, faceY + 8.5);
+  const closeOriginY = Math.min(42, faceY + 2.5);
+  const intenseOriginY = Math.max(9.5, faceY - 0.8);
+
+  switch (shot) {
+    case 'medium':
+      return {
+        transformOrigin: `50% ${mediumOriginY.toFixed(1)}%`,
+        transform: 'scale(1.24)',
+      };
+    case 'close':
+      return {
+        transformOrigin: `50% ${closeOriginY.toFixed(1)}%`,
+        transform: 'scale(1.56)',
+      };
+    case 'intense':
+      return {
+        transformOrigin: `50% ${intenseOriginY.toFixed(1)}%`,
+        transform: 'scale(1.90)',
+      };
+    case 'angle':
+      return {
+        transformOrigin: `46% ${closeOriginY.toFixed(1)}%`,
+        transform: 'scale(1.42) translateX(-2.4%)',
+      };
+    case 'wide':
+    default:
+      return {
+        transformOrigin: '50% 50%',
+        transform: 'scale(1)',
+      };
+  }
+}
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  loader: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return React.lazy(() =>
+    loader().catch(async () => {
+      await new Promise((r) => setTimeout(r, 350));
+      return loader();
+    })
+  );
+}
+
+const LiveOrderCardOverlay = lazyWithRetry(() => import('./components/LiveOrderCardOverlay'));
+const AvatarCustomizer = lazyWithRetry(() => import('./components/AvatarCustomizer'));
+const StudyPanel = lazyWithRetry(() => import('./components/StudyPanel'));
+const SaasAccountPanel = lazyWithRetry(() => import('./components/SaasAccountPanel'));
+const ClientLeadDrawer = lazyWithRetry(() => import('./components/ClientLeadDrawer'));
+const OrderKanbanBoard = lazyWithRetry(() => import('./components/OrderKanbanBoard'));
+const ConsumerCartStatusView = lazyWithRetry(() => import('./components/ConsumerCartStatusView'));
 import {
   auth,
   db,
@@ -36,7 +132,15 @@ import {
   OperationType,
 } from './firebase';
 import { evaluateTrialStatus, formatTokenCount, UsageCategory } from './utils/saasPlans';
-import { getModalityPreset } from './utils/avatarModalities';
+import {
+  BRAZIL_ONLY_REGIONS,
+  US_ONLY_REGIONS,
+  DEFAULT_TALK_SHOW_CONFIG,
+  getModalityPreset,
+  getRegionProfile,
+  isBroadcastModality,
+  NEWS_CATEGORY_OPTIONS,
+} from './utils/avatarModalities';
 import {
   computeNextSequenceNumber,
   createConsolidatedOrder,
@@ -68,6 +172,7 @@ const initialAvatarConfig: AvatarConfig = {
   bodyType: 'sculptural',
   bustSize: 0.35,
   bustSeparation: 0.25,
+  avatarHeight: 0.95,
   shoulderWidth: 0,
   bodyPose: 'relaxed',
   legPose: 'natural',
@@ -261,6 +366,22 @@ function App(): ReactElement {
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
+
+  const [broadcastReport, setBroadcastReport] = useState<BroadcastReport | null>(null);
+  const [isBroadcastMenuOpen, setIsBroadcastMenuOpen] = useState(true);
+  const [isLoadingBroadcast, setIsLoadingBroadcast] = useState(false);
+  const [isPlayingBroadcast, setIsPlayingBroadcast] = useState(false);
+  const [broadcastError, setBroadcastError] = useState<string | null>(null);
+  const [soloAutoCameraEnabled, setSoloAutoCameraEnabled] = useState(true);
+  const [soloCameraShot, setSoloCameraShot] = useState<SoloCameraShot>('wide');
+  const [soloCameraTransition, setSoloCameraTransition] = useState<'cut' | 'push'>('push');
+  const broadcastAudioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const broadcastAbortRef = useRef<AbortController | null>(null);
+  const soloCameraShotRef = useRef<SoloCameraShot>('wide');
+  const soloLastCutAtRef = useRef<number>(0);
+  const soloCutCycleRef = useRef<number>(0);
+  const soloIntensityEmaRef = useRef<number>(0.18);
+  const soloFloatBufRef = useRef<Float32Array<ArrayBuffer> | null>(null);
 
   useEffect(() => {
     avatarConfigRef.current = avatarConfig;
@@ -790,7 +911,9 @@ function App(): ReactElement {
     if (savedConfig) {
       try {
         const parsedConfig = JSON.parse(savedConfig);
-        setAvatarConfig(currentConfig => ({ ...currentConfig, ...parsedConfig }));
+        if (parsedConfig && typeof parsedConfig === 'object' && !Array.isArray(parsedConfig)) {
+          setAvatarConfig(currentConfig => ({ ...currentConfig, ...parsedConfig }));
+        }
       } catch (error) {
         console.error('Error parsing avatar config from localStorage:', error);
         localStorage.removeItem('avatarConfig');
@@ -802,7 +925,18 @@ function App(): ReactElement {
       try {
         const parsedModels = JSON.parse(storedModels);
         if (Array.isArray(parsedModels)) {
-          setSavedModels(parsedModels);
+          const validModels = parsedModels.filter(
+            (m): m is SavedAvatarModel =>
+              Boolean(
+                m &&
+                  typeof m === 'object' &&
+                  typeof m.id === 'string' &&
+                  typeof m.name === 'string' &&
+                  m.config &&
+                  typeof m.config === 'object'
+              )
+          );
+          setSavedModels(validModels);
         }
       } catch (error) {
         console.error('Error parsing savedAvatarModels:', error);
@@ -1054,6 +1188,7 @@ function App(): ReactElement {
     // Tight 35ms initial jitter buffer for crisp, low-latency first-word response without micro-gaps
     const startAt = nextStartTimeRef.current > now + 0.004 ? nextStartTimeRef.current : now + 0.035;
     nextStartTimeRef.current = startAt + audioBuffer.duration;
+    registerAudioLipSyncBuffer(analyser, audioBuffer, startAt, now);
 
     source.onended = () => {
       audioSourcesRef.current.delete(source);
@@ -1062,6 +1197,7 @@ function App(): ReactElement {
           speakingEndTimerRef.current = null;
           if (audioSourcesRef.current.size === 0) {
             nextStartTimeRef.current = 0;
+            clearAudioLipSyncTimeline(analyser);
             if (isSessionReadyRef.current) {
               setStatus(AgentStatus.LISTENING);
             }
@@ -1238,6 +1374,10 @@ function App(): ReactElement {
           clientMode: Boolean(sharedAv),
           arrivedFromSocial: arrivedFromSocialRef.current,
           hasCustomerWhatsapp: Boolean(liveOrderDraftRef.current?.customerPhone?.trim()),
+          newsCategory: curCfg.newsCategory ?? 'tecnologia',
+          newsCustomTopic: curCfg.newsCustomTopic ?? '',
+          regionId: curCfg.regionId ?? 'sp-paulista',
+          speechLanguage: curCfg.speechLanguage ?? 'pt-BR',
         },
         isReconnect,
         resumptionHandle: isReconnect ? resumptionHandleRef.current ?? undefined : undefined,
@@ -1604,8 +1744,8 @@ function App(): ReactElement {
       await resumePromise;
 
       const analyser = preOutputCtx.createAnalyser();
-      analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.15;
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.05;
       analyser.connect(preOutputCtx.destination);
       analyserNodeRef.current = analyser;
 
@@ -1770,9 +1910,27 @@ function App(): ReactElement {
   const handleSelectSavedModel = (modelId: string) => {
     const found = savedModels.find(m => m.id === modelId);
     if (!found) return;
-    setAvatarConfig(found.config);
+    setAvatarConfig(prev => {
+      const next: AvatarConfig =
+        prev.sceneMode === 'talk-show'
+          ? {
+              ...found.config,
+              sceneMode: 'talk-show',
+              chairStyle: prev.chairStyle,
+              talkShowConfig: prev.talkShowConfig
+                ? {
+                    ...prev.talkShowConfig,
+                    hostName: found.name,
+                    hostPersonality: found.config.personalityMode ?? prev.talkShowConfig.hostPersonality,
+                    hostPersonalityNote: found.config.personalityNote ?? prev.talkShowConfig.hostPersonalityNote,
+                  }
+                : undefined,
+            }
+          : found.config;
+      localStorage.setItem('avatarConfig', JSON.stringify(next));
+      return next;
+    });
     setActiveModelName(found.name);
-    localStorage.setItem('avatarConfig', JSON.stringify(found.config));
     syncEmotionalToneToLive(found.config.emotionalTone ?? 0.55);
   };
 
@@ -1871,33 +2029,461 @@ function App(): ReactElement {
             ? 'Coxas'
             : 'Corpo Inteiro';
 
+  const [broadcastNewsImages, setBroadcastNewsImages] = useState<NewsImageItem[]>([]);
+  const [isLoadingBroadcastImages, setIsLoadingBroadcastImages] = useState(false);
+  const [broadcastHandTrigger, setBroadcastHandTrigger] = useState(0);
+  const [broadcastMicroTrigger, setBroadcastMicroTrigger] = useState(0);
+  const broadcastImagesAbortRef = useRef<AbortController | null>(null);
+  const broadcastStreamRef = useRef<StreamVoiceHandle | null>(null);
+
+  const fetchBroadcastNewsImages = useCallback(async (query: string, urls: string[] = []) => {
+    if (!query.trim()) return;
+    if (broadcastImagesAbortRef.current) {
+      broadcastImagesAbortRef.current.abort();
+    }
+    const ctrl = new AbortController();
+    broadcastImagesAbortRef.current = ctrl;
+    setIsLoadingBroadcastImages(true);
+    try {
+      const res = await fetch('/api/news/images', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
+        body: JSON.stringify({ query, urls: urls.slice(0, 3) }),
+      });
+      const data = await res.json();
+      if (!ctrl.signal.aborted && res.ok && Array.isArray(data.images)) {
+        setBroadcastNewsImages(data.images);
+      }
+    } catch {
+      // ignore transient image search errors
+    } finally {
+      if (!ctrl.signal.aborted) {
+        setIsLoadingBroadcastImages(false);
+      }
+    }
+  }, []);
+
+  // Automatically load contextual news photos strictly matching the active report headline or user custom topic
+  useEffect(() => {
+    const broadcastOn = isBroadcastModality(avatarConfig.modality);
+    const imagesOn = avatarConfig.newsImagesEnabled !== false;
+    if (!broadcastOn || !imagesOn) {
+      if (broadcastImagesAbortRef.current) broadcastImagesAbortRef.current.abort();
+      setIsLoadingBroadcastImages(false);
+      setBroadcastNewsImages([]);
+      return;
+    }
+    const q = broadcastReport?.headline?.trim() || avatarConfig.newsCustomTopic?.trim() || '';
+    if (!q) {
+      setBroadcastNewsImages([]);
+      return;
+    }
+    const urls = broadcastReport?.sources?.map((s) => s.url) ?? [];
+    void fetchBroadcastNewsImages(q, urls);
+  }, [
+    avatarConfig.modality,
+    avatarConfig.newsCustomTopic,
+    avatarConfig.newsImagesEnabled,
+    broadcastReport?.headline,
+    broadcastReport?.sources,
+    fetchBroadcastNewsImages,
+  ]);
+
+  // Keep Reporter / Sports Commentator gesticulating vividly throughout live broadcasts
+  useEffect(() => {
+    if (!isPlayingBroadcast) return;
+    setBroadcastHandTrigger((n) => n + 1);
+    setBroadcastMicroTrigger((n) => n + 1);
+    const id = setInterval(() => {
+      setBroadcastHandTrigger((n) => n + 1);
+      setBroadcastMicroTrigger((n) => n + 1);
+    }, 1850);
+    return () => clearInterval(id);
+  }, [isPlayingBroadcast]);
+
+  const stopBroadcastPlayback = useCallback(() => {
+    if (broadcastAbortRef.current) {
+      broadcastAbortRef.current.abort();
+      broadcastAbortRef.current = null;
+    }
+    if (broadcastStreamRef.current) {
+      try {
+        broadcastStreamRef.current.stop();
+      } catch {
+        // already stopped
+      }
+      broadcastStreamRef.current = null;
+    }
+    if (broadcastAudioSourceRef.current) {
+      try {
+        broadcastAudioSourceRef.current.onended = null;
+        broadcastAudioSourceRef.current.stop();
+        broadcastAudioSourceRef.current.disconnect();
+      } catch {
+        // already stopped
+      }
+      broadcastAudioSourceRef.current = null;
+    }
+    clearAudioLipSyncTimeline(analyserNodeRef.current);
+    setIsLoadingBroadcast(false);
+    setIsPlayingBroadcast(false);
+    setStatus((prev) => (prev === AgentStatus.SPEAKING ? AgentStatus.IDLE : prev));
+  }, []);
+
+  const handleRunBroadcastReport = useCallback(
+    async (overrideCategory?: NewsCategory) => {
+      stopBroadcastPlayback();
+      setBroadcastError(null);
+      setIsLoadingBroadcast(true);
+
+      const curCfg = avatarConfigRef.current;
+      const modality =
+        curCfg.modality === 'sports-commentator'
+          ? 'sports-commentator'
+          : curCfg.modality === 'reporter-america'
+            ? 'reporter-america'
+            : 'reporter';
+      const chosenCategory = overrideCategory ?? curCfg.newsCategory ?? 'tecnologia';
+      if (overrideCategory && overrideCategory !== curCfg.newsCategory) {
+        setAvatarConfig((prev) => ({ ...prev, newsCategory: overrideCategory }));
+      }
+
+      // Synchronously create/resume Web Audio graph inside user gesture for lip-sync
+      try {
+        if (!outputAudioContextRef.current || outputAudioContextRef.current.state === 'closed') {
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          const outCtx = new AudioCtx();
+          outputAudioContextRef.current = outCtx;
+          const analyser = outCtx.createAnalyser();
+          analyser.fftSize = 256;
+          analyser.smoothingTimeConstant = 0.05;
+          analyser.connect(outCtx.destination);
+          analyserNodeRef.current = analyser;
+        }
+        if (outputAudioContextRef.current.state === 'suspended') {
+          await Promise.race([
+            outputAudioContextRef.current.resume(),
+            new Promise((r) => setTimeout(r, 1200)),
+          ]);
+        }
+      } catch {
+        // ignore audio init error; text report will still display
+      }
+
+      const ctrl = new AbortController();
+      broadcastAbortRef.current = ctrl;
+
+      try {
+        const res = await fetch('/api/broadcast/report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            modality,
+            category: chosenCategory,
+            customTopic: curCfg.newsCustomTopic ?? '',
+            personaName: curCfg.gender === 'male' ? 'Lucas' : 'Sofia',
+            isMale: curCfg.gender === 'male',
+            regionId: curCfg.regionId ?? 'sp-paulista',
+            speechLanguage: curCfg.speechLanguage ?? 'pt-BR',
+            useTrendingExpressions: curCfg.useTrendingExpressions !== false,
+            voice: curCfg.voice,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.report) {
+          throw new Error(data.error || 'Não foi possível gerar a reportagem agora.');
+        }
+        if (ctrl.signal.aborted) return;
+
+        const report: BroadcastReport = data.report;
+        setBroadcastReport(report);
+        if (report.sentiment && Object.values(Sentiment).includes(report.sentiment)) {
+          setSentiment(report.sentiment);
+        }
+
+        setIsLoadingBroadcast(false);
+
+        if (outputAudioContextRef.current && analyserNodeRef.current) {
+          const outCtx = outputAudioContextRef.current;
+          const analyser = analyserNodeRef.current;
+          setIsPlayingBroadcast(true);
+
+          if (typeof data.audioBase64 === 'string' && data.audioBase64.length > 200) {
+            if (outCtx.state === 'suspended') {
+              await Promise.race([
+                outCtx.resume().catch(() => {}),
+                new Promise((r) => setTimeout(r, 600)),
+              ]);
+            }
+            const bin = atob(data.audioBase64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const decoded = await outCtx.decodeAudioData(bytes.buffer.slice(0));
+            if (!ctrl.signal.aborted) {
+              await new Promise<void>((resolve) => {
+                const src = outCtx.createBufferSource();
+                src.buffer = decoded;
+                src.connect(analyser);
+                broadcastAudioSourceRef.current = src;
+                clearAudioLipSyncTimeline(analyser);
+                const now = outCtx.currentTime;
+                const startAt = now + 0.01;
+                registerAudioLipSyncBuffer(analyser, decoded, startAt, now);
+                setStatus(AgentStatus.SPEAKING);
+
+                let done = false;
+                const finish = () => {
+                  if (done) return;
+                  done = true;
+                  clearTimeout(safetyTimer);
+                  ctrl.signal.removeEventListener('abort', onAbort);
+                  if (broadcastAudioSourceRef.current === src) {
+                    broadcastAudioSourceRef.current = null;
+                  }
+                  clearAudioLipSyncTimeline(analyser);
+                  resolve();
+                };
+                const onAbort = () => {
+                  try {
+                    src.onended = null;
+                    src.stop();
+                    src.disconnect();
+                  } catch {
+                    // ignore
+                  }
+                  finish();
+                };
+                ctrl.signal.addEventListener('abort', onAbort, { once: true });
+                const safetyTimer = setTimeout(finish, Math.max(1500, Math.ceil(decoded.duration * 1000) + 1500));
+                src.onended = finish;
+                src.start(startAt);
+              });
+            }
+          } else {
+            const regionProf = getRegionProfile(curCfg.regionId ?? 'sp-paulista');
+            const chosenLang = curCfg.speechLanguage ?? 'pt-BR';
+            const broadcastStyle =
+              chosenLang === 'en-US'
+                ? modality === 'sports-commentator'
+                  ? `Vibrant, sharp live TV sports commentator. ${regionProf.englishAccentCue || regionProf.accentCue}`
+                  : `Crisp, charismatic live TV anchor and correspondent. ${regionProf.englishAccentCue || regionProf.accentCue}`
+                : modality === 'sports-commentator'
+                  ? `Comentarista esportivo vibrante, técnico e carismático. ${regionProf.accentCue}`
+                  : `Âncora e repórter de telejornal claro, dinâmico e profissional. ${regionProf.accentCue}`;
+
+            const streamHandle = playStreamingGeminiVoice({
+              text: report.script,
+              voice: curCfg.voice,
+              style: broadcastStyle,
+              language: chosenLang,
+              audioCtx: outCtx,
+              analyser,
+              signal: ctrl.signal,
+              onAudioStart: () => {
+                if (!ctrl.signal.aborted) {
+                  setIsPlayingBroadcast(true);
+                  setStatus(AgentStatus.SPEAKING);
+                }
+              },
+            });
+            broadcastStreamRef.current = streamHandle;
+            await streamHandle.finished;
+            if (broadcastStreamRef.current === streamHandle) {
+              broadcastStreamRef.current = null;
+            }
+          }
+          if (!ctrl.signal.aborted) {
+            setIsPlayingBroadcast(false);
+            setStatus(AgentStatus.IDLE);
+          }
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        setIsLoadingBroadcast(false);
+        setIsPlayingBroadcast(false);
+        setBroadcastError(err instanceof Error ? err.message : 'Erro ao apresentar reportagem.');
+      }
+    },
+    [stopBroadcastPlayback]
+  );
+
+  const isTalkShowScene = avatarConfig.sceneMode === 'talk-show';
+  const isBroadcastMode = isBroadcastModality(avatarConfig.modality);
+  const broadcastNewsImagesOn = avatarConfig.newsImagesEnabled !== false;
+
+  // Automatic Multi-Camera TV Director for Solo Reporter / Sports Commentator:
+  // Reacts in real time to vocal intensity peaks & dramatic moments with crisp broadcast cuts and intense facial close-ups
+  useEffect(() => {
+    const soloSpeaking = isPlayingBroadcast || status === AgentStatus.SPEAKING;
+    if (!isBroadcastMode || isTalkShowScene || !soloAutoCameraEnabled) {
+      soloCameraShotRef.current = 'wide';
+      setSoloCameraShot('wide');
+      setSoloCameraTransition('push');
+      return;
+    }
+
+    if (!soloSpeaking) {
+      const settleTimer = setTimeout(() => {
+        soloCameraShotRef.current = 'wide';
+        setSoloCameraShot('wide');
+        setSoloCameraTransition('push');
+      }, 850);
+      return () => clearTimeout(settleTimer);
+    }
+
+    // Immediate broadcast opening cut when the solo reporter starts speaking
+    const applyShot = (next: SoloCameraShot, transition: 'cut' | 'push', nowMs: number) => {
+      if (soloCameraShotRef.current === next) return;
+      soloCameraShotRef.current = next;
+      soloLastCutAtRef.current = nowMs;
+      setSoloCameraTransition(transition);
+      setSoloCameraShot(next);
+      if (next === 'intense' || next === 'close') {
+        setBroadcastMicroTrigger((n) => n + 1);
+      }
+    };
+
+    const startNow = performance.now();
+    soloIntensityEmaRef.current = 0.22;
+    soloCutCycleRef.current = 0;
+    const openTimer = setTimeout(() => {
+      applyShot('medium', 'push', performance.now());
+    }, 380);
+
+    const activeScript = `${broadcastReport?.headline ?? ''} ${broadcastReport?.script ?? ''}`;
+    const hasHighDramaText =
+      /[!]{1,}|urgente|atenção|bomba|gol|escalação|decisão|polêmica|históric|chocante|virada/i.test(
+        activeScript
+      ) ||
+      sentiment === Sentiment.SURPRISED ||
+      sentiment === Sentiment.ANGRY;
+
+    const pollId = setInterval(() => {
+      const now = performance.now();
+      const analyser = analyserNodeRef.current;
+      const outCtx = outputAudioContextRef.current;
+
+      let instantIntensity = 0;
+      let onset = 0;
+      const syncSample = getSynchronizedLipSyncSample(analyser, outCtx);
+      if (syncSample && syncSample.active) {
+        instantIntensity = syncSample.intensity;
+        onset = syncSample.onset;
+      } else if (analyser && outCtx && outCtx.state !== 'closed') {
+        if (!soloFloatBufRef.current || soloFloatBufRef.current.length !== analyser.fftSize) {
+          soloFloatBufRef.current = new Float32Array(analyser.fftSize);
+        }
+        analyser.getFloatTimeDomainData(soloFloatBufRef.current);
+        let sumSq = 0;
+        const buf = soloFloatBufRef.current;
+        for (let i = 0; i < buf.length; i++) sumSq += buf[i] * buf[i];
+        const rms = Math.sqrt(sumSq / buf.length);
+        instantIntensity = Math.max(0, Math.min(1, rms * 5.2));
+      }
+
+      const prevEma = soloIntensityEmaRef.current;
+      soloIntensityEmaRef.current = prevEma * 0.84 + instantIntensity * 0.16;
+      const surge = instantIntensity - prevEma;
+      const sinceLastCut = now - soloLastCutAtRef.current;
+      const curShot = soloCameraShotRef.current;
+
+      const isHighIntensityMoment =
+        instantIntensity >= (hasHighDramaText ? 0.62 : 0.68) ||
+        (surge >= 0.24 && instantIntensity >= 0.50) ||
+        (onset >= 0.62 && instantIntensity >= 0.52);
+
+      // 1. Reactive high-intensity cut/push-in directly onto the reporter's face
+      if (isHighIntensityMoment && sinceLastCut >= 1550) {
+        if (curShot === 'close' || curShot === 'medium') {
+          applyShot('intense', 'push', now);
+        } else if (curShot === 'intense' && sinceLastCut >= 2800) {
+          // Dramatic angle cut after holding super close
+          applyShot('angle', 'cut', now);
+        } else if (curShot !== 'intense') {
+          applyShot(hasHighDramaText ? 'intense' : 'close', 'cut', now);
+        }
+        return;
+      }
+
+      // 2. Release super-close cleanly after intensity subsides so framing stays dynamic
+      if (curShot === 'intense' && sinceLastCut >= 2700 && instantIntensity < 0.44) {
+        applyShot(soloCutCycleRef.current % 2 === 0 ? 'angle' : 'medium', 'cut', now);
+        soloCutCycleRef.current += 1;
+        return;
+      }
+
+      // 3. Rhythmic multi-camera TV control-room cuts every 3.4s - 4.4s
+      const rhythmicInterval = curShot === 'wide' ? 2800 : 3800;
+      if (sinceLastCut >= rhythmicInterval && now - startNow > 1600) {
+        const sequence: SoloCameraShot[] = hasHighDramaText
+          ? ['close', 'angle', 'intense', 'medium', 'close', 'wide']
+          : ['close', 'angle', 'medium', 'close', 'wide'];
+        const nextShot = sequence[soloCutCycleRef.current % sequence.length];
+        soloCutCycleRef.current += 1;
+        const transition: 'cut' | 'push' =
+          (curShot === 'wide' && nextShot === 'medium') ||
+          (curShot === 'close' && nextShot === 'intense')
+            ? 'push'
+            : 'cut';
+        applyShot(nextShot, transition, now);
+      }
+    }, 115);
+
+    return () => {
+      clearTimeout(openTimer);
+      clearInterval(pollId);
+    };
+  }, [
+    isBroadcastMode,
+    isTalkShowScene,
+    soloAutoCameraEnabled,
+    isPlayingBroadcast,
+    status,
+    broadcastReport?.headline,
+    broadcastReport?.script,
+    sentiment,
+  ]);
+
+  const resolvedSoloCameraShot: SoloCameraShot =
+    isBroadcastMode && !isTalkShowScene && soloAutoCameraEnabled ? soloCameraShot : 'wide';
+  const soloCameraTransformStyle = getSoloCameraTransform(resolvedSoloCameraShot, cameraHeight);
+  const effectiveSoloConfig: AvatarConfig = isBroadcastMode
+    ? {
+        ...avatarConfig,
+        bodyPose: 'relaxed',
+        handGesturesEnabled: true,
+        handGesturesIntensity: Math.max(0.95, avatarConfig.handGesturesIntensity ?? 0.95),
+        microExpressionsEnabled: true,
+        microExpressionsIntensity: Math.max(0.92, avatarConfig.microExpressionsIntensity ?? 0.92),
+      }
+    : avatarConfig;
+
   return (
     <div className="w-full h-full flex bg-black overflow-hidden">
-      <main className="flex-1 h-full flex flex-col items-center justify-between bg-black text-white px-3 pt-2 pb-2 sm:px-4 sm:pt-2.5 sm:pb-3 relative overflow-hidden min-w-0">
-        {/* Full-Height Center Avatar Stage (never shrinks when Iniciar is clicked) */}
-        <div className="absolute inset-0 flex items-end sm:items-center justify-center pt-9 pb-14 sm:pt-10 sm:pb-16 pointer-events-none z-10 overflow-hidden">
-          <Face
-            status={status}
-            sentiment={sentiment}
-            analyserRef={analyserNodeRef}
-            outputAudioContextRef={outputAudioContextRef}
-            config={avatarConfig}
-            mouseTargetRef={mouseTargetRef}
-            isCameraOn={isCameraOn}
-            size={680}
-            cameraHeight={cameraHeight}
-            latestContextText={
-              partialTranscript?.text ||
-              (transcript.length > 0 ? transcript[transcript.length - 1].text : '')
-            }
-            className="pointer-events-auto h-full max-h-full w-auto max-w-[98vw]"
+      <main className={`flex-1 h-full flex flex-col items-center justify-between bg-black text-white relative overflow-hidden min-w-0 ${isTalkShowScene ? 'px-2 py-1 sm:px-3 sm:py-1' : 'px-3 pt-1.5 pb-1.5 sm:px-4 sm:pt-2 sm:pb-2'}`}>
+        {/* Living 60fps Dynamic City Skyline Video Backdrop for Reporter & Sports Commentator */}
+        {!isTalkShowScene && isBroadcastMode && (
+          <LiveCityVideoBackdrop
+            variant={avatarConfig.modality === 'sports-commentator' ? 'sports' : 'reporter'}
           />
-        </div>
+        )}
 
         {/* Top Controls */}
-        <div className="w-full max-w-2xl flex items-center justify-between gap-2 z-30 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="text-sm font-orbitron tracking-wider text-cyan-400 truncate uppercase">
+        <div
+          className={`w-full ${
+            isTalkShowScene
+              ? 'px-2.5 py-1 rounded-lg bg-slate-950/80 border border-white/10 backdrop-blur-md'
+              : isBroadcastMode
+                ? 'px-3 py-1.5 rounded-xl bg-slate-950/75 border border-white/10 backdrop-blur-md'
+                : 'max-w-5xl'
+          } flex items-center justify-between gap-2 sm:gap-3 z-30 shrink-0`}
+        >
+          <div className="flex items-center gap-2 min-w-0 shrink">
+            <div className="text-sm font-orbitron tracking-wider text-cyan-400 truncate uppercase whitespace-nowrap">
               {avatarDisplayName}
             </div>
             {savedModels.length > 0 && (
@@ -1907,7 +2493,7 @@ function App(): ReactElement {
                 onChange={e => {
                   if (e.target.value) handleSelectSavedModel(e.target.value);
                 }}
-                className="bg-gray-900/95 border border-gray-700 text-gray-200 text-xs rounded-lg px-2 py-1 focus:outline-none focus:border-cyan-500 max-w-[130px]"
+                className="bg-gray-900/95 border border-gray-700 text-gray-200 text-xs rounded-lg px-2 py-1 focus:outline-none focus:border-cyan-500 max-w-[130px] shrink-0"
               >
                 <option value="">Modelos ({savedModels.length})</option>
                 {savedModels.map(m => (
@@ -1916,13 +2502,13 @@ function App(): ReactElement {
               </select>
             )}
           </div>
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-nowrap">
             {/* Camera Height & Framing Selector */}
-            <div className="relative" ref={cameraMenuRef}>
+            <div className="relative shrink-0" ref={cameraMenuRef}>
               <button
                 type="button"
                 onClick={() => setIsCameraMenuOpen(open => !open)}
-                className={`flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
                   isCameraMenuOpen
                     ? 'bg-cyan-950/95 text-cyan-200 border-cyan-500/60'
                     : 'bg-gray-900/95 hover:bg-gray-800 text-gray-200 border-gray-700'
@@ -2021,7 +2607,7 @@ function App(): ReactElement {
             <button
               type="button"
               onClick={() => setIsStudyPanelOpen(open => !open)}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-semibold transition-colors border max-w-[185px] sm:max-w-[260px] ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border max-w-[165px] sm:max-w-[220px] whitespace-nowrap shrink-0 ${
                 isStudyPanelOpen || activeStudyMaterials.length > 0
                   ? 'bg-cyan-950/95 hover:bg-cyan-900 text-cyan-200 border-cyan-500/50'
                   : 'bg-gray-900/95 hover:bg-gray-800 text-white border-gray-700'
@@ -2051,12 +2637,12 @@ function App(): ReactElement {
               )}
             </button>
 
-            {/* Interactive Catalog & Key Points button for Commercial/Training Modalities or Shared Client Links */}
-            {(activeSharedAvatar || (avatarConfig.modality && avatarConfig.modality !== 'general')) && (
+            {/* Interactive Catalog & Key Points button for Commercial/Training Modalities or Shared Client Links (hidden in Reporter/Sports Broadcast modes) */}
+            {(activeSharedAvatar || (avatarConfig.modality && avatarConfig.modality !== 'general' && !isBroadcastMode)) && (
               <button
                 type="button"
                 onClick={() => setIsLeadDrawerOpen(true)}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold transition-colors border bg-emerald-950/95 hover:bg-emerald-900 text-emerald-200 border-emerald-500/60 cursor-pointer"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors border bg-emerald-950/95 hover:bg-emerald-900 text-emerald-200 border-emerald-500/60 cursor-pointer whitespace-nowrap shrink-0"
                 title="Ver Cardápio / Catálogo e Gerar Key Points do Atendimento"
               >
                 <span>{activeSharedAvatar ? 'Catálogo' : 'Menu'}</span>
@@ -2070,7 +2656,7 @@ function App(): ReactElement {
                 setKanbanInitialView(activeRoleView === 'customer' ? 'sequence' : 'kanban');
                 setIsKanbanOpen(true);
               }}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold transition-colors border cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors border cursor-pointer whitespace-nowrap shrink-0 ${
                 activeRoleView === 'customer'
                   ? 'bg-emerald-950/95 hover:bg-emerald-900 text-emerald-100 border-emerald-500/60'
                   : 'bg-cyan-950/95 hover:bg-cyan-900 text-cyan-100 border-cyan-500/60'
@@ -2098,7 +2684,7 @@ function App(): ReactElement {
             <button
               type="button"
               onClick={() => setIsAccountOpen(true)}
-              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors border cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors border cursor-pointer whitespace-nowrap shrink-0 ${
                 isAdminUser
                   ? 'bg-amber-950/95 hover:bg-amber-900 text-amber-200 border-amber-500/50'
                   : authUser
@@ -2123,7 +2709,7 @@ function App(): ReactElement {
               <span className="hidden sm:inline">
                 {isAdminUser ? 'Admin' : authUser ? 'Conta' : 'Entrar'}
               </span>
-              <span className="text-[10px] font-mono opacity-85 hidden md:inline">
+              <span className="text-[10px] font-mono tabular-nums opacity-85 hidden md:inline">
                 {formatTokenCount(userProfile ? userProfile.usageTokensTotal : guestUsage.usageTokensTotal)}
               </span>
             </button>
@@ -2131,7 +2717,7 @@ function App(): ReactElement {
             <button
               type="button"
               onClick={() => setIsCustomizerOpen(true)}
-              className="bg-gray-900/95 hover:bg-gray-800 text-white p-2 rounded-full transition-colors border border-gray-700"
+              className="bg-gray-900/95 hover:bg-gray-800 text-white p-1.5 sm:p-2 rounded-full transition-colors border border-gray-700 shrink-0"
               aria-label="Personalizar Avatar"
               title="Personalizar Avatar"
             >
@@ -2143,11 +2729,354 @@ function App(): ReactElement {
           </div>
         </div>
 
-        {/* Spacer keeping top and bottom HUD separated over the full-height avatar */}
-        <div className="flex-1 pointer-events-none" />
+        {/* Dual-Avatar Face-to-Face Talk Show Stage OR Solo Stage Spacer + Bottom HUD */}
+        {isTalkShowScene ? (
+          <div className="flex-1 w-full min-h-0 relative z-20 mt-1">
+            <React.Suspense
+              fallback={
+                <div className="w-full h-full flex items-center justify-center text-xs text-gray-400">
+                  Carregando estúdio Talk Show...
+                </div>
+              }
+            >
+              <TalkShowStage
+                config={avatarConfig}
+                cameraHeight={cameraHeight}
+                onOpenSettings={() => setIsCustomizerOpen(true)}
+                onUpdateTalkShow={(patch) =>
+                  setAvatarConfig((prev) => ({
+                    ...prev,
+                    talkShowConfig: {
+                      ...DEFAULT_TALK_SHOW_CONFIG,
+                      ...(prev.talkShowConfig ?? {}),
+                      ...patch,
+                    },
+                  }))
+                }
+                onExitTalkShow={() =>
+                  setAvatarConfig((prev) => ({ ...prev, sceneMode: 'seated-chair' }))
+                }
+              />
+            </React.Suspense>
+          </div>
+        ) : (
+          <>
+        {/* Full Unobstructed Solo / Reporter Stage (Sits cleanly ABOVE the bottom bar so text never covers face or body!) */}
+        <div className="relative flex-1 min-h-0 w-full flex items-end justify-center overflow-hidden z-10 pointer-events-none">
+          <div
+            style={soloCameraTransformStyle}
+            className={`h-full max-h-full flex items-end justify-center will-change-transform ${
+              soloCameraTransition === 'cut'
+                ? 'transition-transform duration-200 ease-out'
+                : 'transition-transform duration-700 ease-out'
+            }`}
+          >
+            <Face
+              status={status}
+              sentiment={sentiment}
+              analyserRef={analyserNodeRef}
+              outputAudioContextRef={outputAudioContextRef}
+              config={effectiveSoloConfig}
+              mouseTargetRef={mouseTargetRef}
+              isCameraOn={isCameraOn}
+              size={680}
+              cameraHeight={cameraHeight}
+              handGestureTrigger={broadcastHandTrigger}
+              microExpressionTrigger={broadcastMicroTrigger}
+              latestContextText={
+                broadcastReport?.script ||
+                partialTranscript?.text ||
+                (transcript.length > 0 ? transcript[transcript.length - 1].text : '')
+              }
+              className="pointer-events-auto h-full max-h-full w-auto max-w-[98vw]"
+            />
+          </div>
 
-        {/* Sleek Translucent Bottom Overlay: Status, Live Captions & Controls */}
-        <div className="w-full max-w-xl flex flex-col items-center gap-2 z-20 shrink-0 pt-5 pb-1 px-2 rounded-t-2xl bg-gradient-to-t from-gray-900 via-gray-900/90 to-transparent">
+          {/* Broadcast Over-The-Shoulder Dynamic News Images TV Monitor (Auto-fades during intense facial close-ups) */}
+          {isBroadcastMode && broadcastNewsImagesOn && (
+            <div
+              className={`absolute top-2 right-1 sm:top-3 sm:right-2 z-20 w-40 sm:w-56 md:w-64 lg:w-72 transition-opacity duration-300 ${
+                resolvedSoloCameraShot === 'intense'
+                  ? 'opacity-0 pointer-events-none'
+                  : 'opacity-100'
+              }`}
+            >
+              <NewsImageMonitor
+                images={broadcastNewsImages}
+                isLoading={isLoadingBroadcastImages}
+                topicTitle={
+                  broadcastReport?.headline ||
+                  avatarConfig.newsCustomTopic ||
+                  (avatarConfig.modality === 'sports-commentator' ? 'Esportes Hoje' : 'Notícias Hoje')
+                }
+                accent={avatarConfig.modality === 'sports-commentator' ? 'emerald' : 'sky'}
+                onRefresh={() => {
+                  const q = broadcastReport?.headline?.trim() || avatarConfig.newsCustomTopic?.trim() || '';
+                  if (q) {
+                    void fetchBroadcastNewsImages(q, broadcastReport?.sources?.map((s) => s.url) ?? []);
+                  }
+                }}
+                onDisable={() =>
+                  setAvatarConfig((prev) => ({ ...prev, newsImagesEnabled: false }))
+                }
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Full-Width Docked Bottom Control & Broadcast Lower-Third Deck (Always positioned BELOW the avatar stage!) */}
+        <div
+          className={`w-full ${
+            isBroadcastMode && isBroadcastMenuOpen ? 'px-3 sm:px-4' : 'max-w-3xl px-2.5'
+          } flex flex-col items-center gap-1.5 z-20 shrink-0 ${
+            isBroadcastMode && !isBroadcastMenuOpen ? 'pt-1 pb-1' : 'pt-2 pb-1'
+          } rounded-t-xl bg-slate-950/92 border-t border-x border-white/10 backdrop-blur-md`}
+        >
+          {/* Broadcast Lower-Third Bar for Repórter Brasil, Repórter América & Comentarista Esportivo */}
+          {isBroadcastMode && isBroadcastMenuOpen && (
+            <div className="w-full bg-slate-900/90 border border-slate-800 rounded-lg px-3 py-2 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span
+                    className={`text-[11px] font-orbitron uppercase tracking-wider font-bold ${
+                      avatarConfig.modality === 'sports-commentator'
+                        ? 'text-emerald-400'
+                        : avatarConfig.modality === 'reporter-america'
+                          ? 'text-amber-300'
+                          : 'text-sky-400'
+                    }`}
+                  >
+                    {avatarConfig.modality === 'sports-commentator'
+                      ? 'Arena Esporte'
+                      : avatarConfig.modality === 'reporter-america'
+                        ? 'América News EUA'
+                        : 'Plantão Jornal'}
+                  </span>
+                  {(avatarConfig.modality === 'reporter' || avatarConfig.modality === 'reporter-america') && (
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const toAmerica = avatarConfig.modality !== 'reporter-america';
+                          setAvatarConfig((prev) => ({
+                            ...prev,
+                            modality: toAmerica ? 'reporter-america' : 'reporter',
+                            businessName: toAmerica ? 'América News EUA' : 'Canal Brasil News',
+                            regionId: toAmerica
+                              ? prev.regionId && prev.regionId.startsWith('us-')
+                                ? prev.regionId
+                                : 'us-nyc'
+                              : prev.regionId && !prev.regionId.startsWith('us-')
+                                ? prev.regionId
+                                : 'sp-paulista',
+                          }));
+                        }}
+                        className={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                          avatarConfig.modality === 'reporter-america'
+                            ? 'bg-amber-500/25 text-amber-200 border-amber-400/60'
+                            : 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 border-sky-500/40'
+                        }`}
+                        title="Alternar entre Repórter Brasil e Repórter na América (EUA)"
+                      >
+                        {avatarConfig.modality === 'reporter-america' ? 'Direto EUA' : 'Ir p/ América'}
+                      </button>
+                      {NEWS_CATEGORY_OPTIONS.map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => handleRunBroadcastReport(cat.id)}
+                          disabled={isLoadingBroadcast}
+                          className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                            (avatarConfig.newsCategory ?? 'tecnologia') === cat.id
+                              ? 'bg-sky-500 text-gray-950'
+                              : 'bg-gray-800 hover:bg-gray-700 text-gray-300'
+                          }`}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <select
+                    aria-label="Região e sotaque da transmissão"
+                    value={avatarConfig.regionId ?? 'sp-paulista'}
+                    onChange={(e) => {
+                      const nextReg = e.target.value as BrazilRegionId;
+                      setAvatarConfig((prev) => ({
+                        ...prev,
+                        regionId: nextReg,
+                        ...(prev.modality === 'reporter' && nextReg.startsWith('us-')
+                          ? { modality: 'reporter-america', businessName: 'América News EUA' }
+                          : prev.modality === 'reporter-america' && !nextReg.startsWith('us-')
+                            ? { modality: 'reporter', businessName: 'Canal Brasil News' }
+                            : {}),
+                      }));
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-amber-200 border border-amber-500/40 cursor-pointer focus:outline-none shrink-0"
+                    title="Escolher região e modo de falar (Brasil ou Estados Unidos)"
+                  >
+                    <optgroup label="Brasil" className="bg-slate-950 text-amber-300">
+                      {BRAZIL_ONLY_REGIONS.map((reg) => (
+                        <option key={reg.id} value={reg.id} className="bg-slate-900 text-slate-100">
+                          {reg.shortLabel}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Estados Unidos (América)" className="bg-slate-950 text-sky-300">
+                      {US_ONLY_REGIONS.map((reg) => (
+                        <option key={reg.id} value={reg.id} className="bg-slate-900 text-slate-100">
+                          {reg.shortLabel}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+
+                  <div
+                    className="inline-flex items-center rounded-lg border border-sky-500/40 bg-slate-900 overflow-hidden shrink-0"
+                    role="group"
+                    aria-label="Idioma falado pelo repórter"
+                    title="Alternar idioma da fala: Português (Brasil / Faria Lima) ou Inglês com expressões da região selecionada"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setAvatarConfig((prev) => ({ ...prev, speechLanguage: 'pt-BR' }))}
+                      className={`px-2 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+                        (avatarConfig.speechLanguage ?? 'pt-BR') === 'pt-BR'
+                          ? 'bg-emerald-500/30 text-emerald-100'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      PT
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAvatarConfig((prev) => ({ ...prev, speechLanguage: 'en-US' }))}
+                      className={`px-2 py-1 text-[11px] font-bold cursor-pointer transition-colors border-l border-slate-700/80 ${
+                        avatarConfig.speechLanguage === 'en-US'
+                          ? 'bg-sky-500/35 text-sky-100'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      EN
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSoloAutoCameraEnabled((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      soloAutoCameraEnabled
+                        ? 'bg-sky-500/20 text-sky-200 border-sky-400/50'
+                        : 'bg-slate-800 text-slate-300 border-slate-700'
+                    }`}
+                    title="Alternar direção automática de câmeras e cortes em momentos de intensidade"
+                  >
+                    {soloAutoCameraEnabled
+                      ? `Câm Auto · ${SOLO_CAMERA_LABELS[resolvedSoloCameraShot].split(' · ')[0]}`
+                      : 'Câm Fixa'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAvatarConfig((prev) => ({
+                        ...prev,
+                        newsImagesEnabled: prev.newsImagesEnabled === false ? true : false,
+                      }))
+                    }
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      broadcastNewsImagesOn
+                        ? 'bg-emerald-500/20 text-emerald-200 border-emerald-500/50'
+                        : 'bg-slate-800 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    {broadcastNewsImagesOn ? 'Imagens: On' : 'Imagens: Off'}
+                  </button>
+
+                  {isPlayingBroadcast ? (
+                    <button
+                      type="button"
+                      onClick={stopBroadcastPlayback}
+                      className="px-3 py-1 rounded-lg text-xs font-bold bg-red-600 hover:bg-red-500 text-white cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Parar Boletim
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleRunBroadcastReport()}
+                      disabled={isLoadingBroadcast}
+                      className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${
+                        avatarConfig.modality === 'sports-commentator'
+                          ? 'bg-emerald-500 hover:bg-emerald-400 text-gray-950'
+                          : 'bg-sky-500 hover:bg-sky-400 text-gray-950'
+                      }`}
+                    >
+                      {isLoadingBroadcast
+                        ? 'Buscando notícias...'
+                        : avatarConfig.modality === 'sports-commentator'
+                          ? 'Comentário do Dia'
+                          : 'Reportagem do Dia'}
+                    </button>
+                  )}
+                    <button
+                      type="button"
+                      onClick={() => setIsBroadcastMenuOpen(false)}
+                      className="px-2 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 cursor-pointer whitespace-nowrap shrink-0"
+                      title="Fechar menu do repórter para liberar a tela"
+                      aria-label="Fechar menu do repórter"
+                    >
+                      ✕ Fechar
+                    </button>
+                </div>
+              </div>
+
+              {broadcastError && (
+                <div className="text-[11px] text-amber-300">{broadcastError}</div>
+              )}
+
+              {broadcastReport && (
+                <div className="pt-1 border-t border-slate-800/80 space-y-0.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="text-xs font-bold text-white leading-snug truncate">
+                      {broadcastReport.headline}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setBroadcastReport(null)}
+                      className="text-[10px] text-slate-400 hover:text-white px-1 cursor-pointer shrink-0"
+                      title="Ocultar texto da reportagem"
+                      aria-label="Ocultar texto da reportagem"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="text-[11px] text-slate-300 leading-snug line-clamp-2">
+                    {broadcastReport.script}
+                  </div>
+                  {broadcastReport.sources.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-slate-400 pt-0.5">
+                      <span>Fontes:</span>
+                      {broadcastReport.sources.slice(0, 3).map((s) => (
+                        <a
+                          key={s.url}
+                          href={s.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-sky-400 hover:underline truncate max-w-[160px]"
+                        >
+                          {s.title}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           {/* Alerts / Research feedback */}
           {liveResearchQuery && (
             <div className="flex items-center gap-2 text-xs text-emerald-300 bg-emerald-950/95 border border-emerald-700/50 px-3 py-1.5 rounded-lg max-w-md">
@@ -2176,7 +3105,7 @@ function App(): ReactElement {
 
           {/* Compact Live Transcript Captions (only occupies space when messages exist) */}
           {(transcript.length > 0 || partialTranscript) && (
-            <div className="max-h-16 sm:max-h-20 w-full max-w-lg overflow-y-auto px-3 py-1 space-y-1 text-xs sm:text-sm bg-gray-950/90 rounded-xl border border-gray-800/80">
+            <div className={`max-h-16 sm:max-h-20 w-full ${isBroadcastMode ? 'max-w-4xl' : 'max-w-lg'} overflow-y-auto px-3 py-1 space-y-1 text-xs sm:text-sm bg-gray-950/90 rounded-xl border border-gray-800/80`}>
               {transcript.slice(-3).map((item, idx) => (
                 <p
                   key={idx}
@@ -2197,13 +3126,35 @@ function App(): ReactElement {
             </div>
           )}
 
-          {/* Compact Status + Live Mic Bar on one slim line */}
-          <div className="flex items-center justify-center gap-3">
-            <p className="text-xs sm:text-sm font-bold font-orbitron text-cyan-300 tracking-wider drop-shadow">
+          {/* Compact Status + Live Mic Bar + Inline Start/Stop Control */}
+          <div className={`w-full ${isBroadcastMode ? 'max-w-4xl' : 'max-w-lg'} flex items-center justify-center gap-3`}>
+            {isBroadcastMode && !isBroadcastMenuOpen && (
+              <button
+                type="button"
+                onClick={() => setIsBroadcastMenuOpen(true)}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-sky-300 border border-sky-500/50 cursor-pointer whitespace-nowrap shrink-0"
+                title="Abrir menu do repórter"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+                <span>Menu Repórter</span>
+              </button>
+            )}
+            {isBroadcastMode && !isBroadcastMenuOpen && isPlayingBroadcast && (
+              <button
+                type="button"
+                onClick={stopBroadcastPlayback}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-500 text-white cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Parar Boletim
+              </button>
+            )}
+            <p className="text-xs sm:text-sm font-bold font-orbitron text-cyan-300 tracking-wider drop-shadow whitespace-nowrap shrink-0">
               {getStatusText()}
             </p>
             {isActive && (
-              <div className="flex items-center gap-1.5 w-24 sm:w-28">
+              <div className="flex items-center gap-1.5 w-24 sm:w-28 shrink-0">
                 <span className="text-[10px] uppercase tracking-wider text-gray-400">Mic</span>
                 <div className="flex-1 h-1.5 bg-gray-800 rounded-full overflow-hidden">
                   <div
@@ -2217,7 +3168,7 @@ function App(): ReactElement {
           </div>
 
           {/* Inline Bottom Control Bar: Start/Stop + Text Input side-by-side when active */}
-          <div className="w-full max-w-lg flex items-center justify-center gap-2.5">
+          <div className={`w-full ${isBroadcastMode ? 'max-w-4xl' : 'max-w-lg'} flex items-center justify-center gap-2.5`}>
             {isActive && (
               <form onSubmit={handleSendText} className="flex-1 flex gap-2 min-w-0">
                 <input
@@ -2260,6 +3211,8 @@ function App(): ReactElement {
             </div>
           </div>
         </div>
+          </>
+        )}
 
         {/* Small Corner Camera Preview when enabled */}
         <video

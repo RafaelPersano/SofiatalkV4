@@ -46,10 +46,38 @@
       <style>@keyframes sofiaSpin{to{transform:rotate(360deg)}}</style>
     </div>
     <script>
+      function reloadFresh() {
+        try {
+          var sep = location.search ? '&' : '?';
+          location.replace(location.pathname + location.search + sep + '_r=' + Date.now() + location.hash);
+        } catch (e) {
+          location.reload();
+        }
+      }
       function showBootError(msg) {
+        var text = String(msg || 'Falha ao carregar os módulos.');
+        if (
+          text.indexOf('Outdated Optimize Dep') !== -1 ||
+          text.indexOf('Failed to fetch dynamically imported module') !== -1 ||
+          text.indexOf('Importing a module script failed') !== -1
+        ) {
+          try {
+            var key = 'sofia_boot_retry_at';
+            var last = Number(sessionStorage.getItem(key) || '0');
+            if (Date.now() - last > 8000) {
+              sessionStorage.setItem(key, String(Date.now()));
+              reloadFresh();
+              return;
+            }
+          } catch (e) {}
+        }
         var root = document.getElementById('root');
-        if (root && root.textContent && root.textContent.indexOf('INICIANDO SOFIA') !== -1) {
-          root.innerHTML = '<div style="min-height:100vh;background:#020617;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,sans-serif;"><div style="max-width:420px;background:#0f172a;border:1px solid #334155;border-radius:16px;padding:20px;text-align:center;"><div style="color:#f87171;font-weight:700;margin-bottom:8px;">Erro ao iniciar o aplicativo</div><div style="font-size:13px;color:#cbd5e1;margin-bottom:14px;word-break:break-word;">' + String(msg || 'Falha ao carregar os módulos.').replace(/</g, '&lt;') + '</div><button onclick="location.reload()" style="background:#0284c7;color:#fff;border:none;border-radius:10px;padding:8px 16px;font-weight:600;cursor:pointer;">Recarregar</button></div></div>';
+        var isBootOrEmpty =
+          !root ||
+          !root.firstElementChild ||
+          (root.textContent && root.textContent.indexOf('INICIANDO SOFIA') !== -1);
+        if (root && isBootOrEmpty) {
+          root.innerHTML = '<div style="min-height:100vh;background:#020617;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,sans-serif;"><div style="max-width:420px;background:#0f172a;border:1px solid #334155;border-radius:16px;padding:20px;text-align:center;"><div style="color:#f87171;font-weight:700;margin-bottom:8px;">Erro ao iniciar o aplicativo</div><div style="font-size:13px;color:#cbd5e1;margin-bottom:14px;word-break:break-word;">' + text.replace(/</g, '&lt;') + '</div><button onclick="reloadFresh()" style="background:#0284c7;color:#fff;border:none;border-radius:10px;padding:8px 16px;font-weight:600;cursor:pointer;">Recarregar</button></div></div>';
         }
       }
       window.addEventListener('error', function (ev) {
@@ -62,7 +90,7 @@
       setTimeout(function () {
         var actions = document.getElementById('boot-slow-actions');
         if (actions) actions.style.display = 'block';
-      }, 12000);
+      }, 9000);
     </script>
     <script type="module" src="/index.tsx" onerror="showBootError('Não foi possível baixar os módulos iniciais. Clique em Recarregar.')"></script>
   </body>

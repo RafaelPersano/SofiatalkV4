@@ -29,12 +29,33 @@ import {
   PersonalityMode,
   Voice,
   AvatarModality,
+  AvatarSceneMode,
+  BrazilRegionId,
+  ChairStyle,
+  NewsCategory,
+  TalkShowConfig,
+  TalkShowTopicPreset,
   CompanyLogoPlacement,
 } from '../types';
 import Face, { EXAGGERATED_EXPR_SHOWCASE_ORDER, MicroExpressionKind } from './Face';
 import { GESTURE_SHOWCASE_ORDER } from './HandGestures';
 import { processCompanyLogoFile } from '../utils/logoProcessor';
-import { AVATAR_MODALITY_LIST } from '../utils/avatarModalities';
+import {
+  AVATAR_MODALITY_LIST,
+  BRAZIL_ONLY_REGIONS,
+  US_ONLY_REGIONS,
+  CHAIR_STYLE_OPTIONS,
+  CHARACTER_CREATOR_PRESETS,
+  DEFAULT_TALK_SHOW_CONFIG,
+  formatAvatarHeightMeters,
+  getDefaultAvatarHeight,
+  LUCAS_PRESET_CONFIG,
+  NEWS_CATEGORY_OPTIONS,
+  normalizeAvatarConfig,
+  resolveAvatarHeight,
+  SOFIA_PRESET_CONFIG,
+  TALK_SHOW_PRESETS,
+} from '../utils/avatarModalities';
 
 interface AvatarCustomizerProps {
   isOpen: boolean;
@@ -569,63 +590,7 @@ const bodyPoseOptions: {
   },
 ];
 
-const femalePreset: AvatarConfig = {
-  gender: 'female',
-  voice: 'Zephyr',
-  skinColor: '#EAD3C1',
-  hairColor: '#5D3A2A',
-  irisColor: '#8D5524',
-  shirtColor: '#8A9A8A',
-  shirtSecondaryColor: '#F1F5F9',
-  bodyType: 'sculptural',
-  bustSize: 0.35,
-  bustSeparation: 0.25,
-  shoulderWidth: 0,
-  armMuscularity: 0,
-  trapeziusSize: 0,
-  bodyPose: 'relaxed',
-  bodyRotation: 0,
-  clothingStyle: 'blazer',
-  clothingPattern: 'solid',
-  clothingAccessory: 'necklace-gold',
-  lipColor: '#D18E79',
-  hairStyle: 'side-part',
-  faceShape: 'delicate-oval',
-  eyeShape: 'almond',
-  eyebrowShape: 'arched',
-  noseShape: 'delicate',
-  earShape: 'natural',
-  earSize: 'medium',
-  earAngle: 0,
-  earringStyle: 'none',
-  jawDefinition: 0.22,
-  mouthShape: 'smile',
-  facialHairStyle: 'none',
-  hasEyelashes: true,
-  eyelashStyle: 'long',
-  neckShadowOpacity: 0.48,
-  faceShadingIntensity: 0.68,
-  expressionLinesIntensity: 0.35,
-  eyeLinesIntensity: 0.35,
-  mouthLinesIntensity: 0.35,
-  glabellaCreaseStyle: 'single',
-  foreheadLinesIntensity: 0.35,
-  lightDirection: 'left',
-  cheekboneFullness: 0,
-  chinSize: 0,
-  mouthSize: 0,
-  lipFullness: 0,
-  nostrilWidth: 0,
-  microExpressionsEnabled: true,
-  microExpressionsIntensity: 0.65,
-  handGesturesEnabled: true,
-  handGesturesIntensity: 0.72,
-  emotionalTone: 0.55,
-  skinTexture: 'smooth',
-  skinTextureIntensity: 0.6,
-  beautyMarks: 'none',
-  toothGap: 0,
-};
+const femalePreset: AvatarConfig = SOFIA_PRESET_CONFIG;
 
 const malePreset: AvatarConfig = {
   gender: 'male',
@@ -638,6 +603,7 @@ const malePreset: AvatarConfig = {
   bodyType: 'athletic',
   bustSize: 0.15,
   bustSeparation: 0.15,
+  avatarHeight: 1.05,
   shoulderWidth: 0.15,
   armMuscularity: 0.2,
   trapeziusSize: 0.15,
@@ -892,69 +858,33 @@ const OptionButton: React.FC<{
 );
 
 function normalizeConfig(cfg: AvatarConfig): AvatarConfig {
-  const baseExprLines = cfg.expressionLinesIntensity ?? 0.35;
-  return {
-    ...cfg,
-    noseShape: cfg.noseShape ?? (cfg.gender === 'male' ? 'defined' : 'delicate'),
-    earShape: cfg.earShape ?? 'natural',
-    earSize: cfg.earSize ?? 'medium',
-    earAngle: cfg.earAngle ?? 0,
-    earringStyle: cfg.earringStyle ?? 'none',
-    jawDefinition: cfg.jawDefinition ?? (cfg.gender === 'male' ? 0.68 : 0.22),
-    eyelashStyle: cfg.eyelashStyle ?? (cfg.hasEyelashes ? 'natural' : 'none'),
-    faceShadingIntensity: cfg.faceShadingIntensity ?? 0.68,
-    expressionLinesIntensity: baseExprLines,
-    eyeLinesIntensity: cfg.eyeLinesIntensity ?? baseExprLines,
-    mouthLinesIntensity: cfg.mouthLinesIntensity ?? baseExprLines,
-    glabellaCreaseStyle: cfg.glabellaCreaseStyle ?? 'single',
-    foreheadLinesIntensity: cfg.foreheadLinesIntensity ?? 0.35,
-    lightDirection: cfg.lightDirection ?? 'left',
-    cheekboneFullness: cfg.cheekboneFullness ?? 0,
-    chinSize: cfg.chinSize ?? 0,
-    mouthSize: cfg.mouthSize ?? 0,
-    lipFullness: cfg.lipFullness ?? 0,
-    nostrilWidth: cfg.nostrilWidth ?? 0,
-    eyeSpacing: cfg.eyeSpacing ?? 0,
-    eyeBagsIntensity: cfg.eyeBagsIntensity ?? 0,
-    darkCirclesIntensity: cfg.darkCirclesIntensity ?? 0,
-    deepSetEyesIntensity: cfg.deepSetEyesIntensity ?? 0,
-    microExpressionsEnabled: cfg.microExpressionsEnabled !== false,
-    microExpressionsIntensity: cfg.microExpressionsIntensity ?? 0.65,
-    handGesturesEnabled: cfg.handGesturesEnabled !== false,
-    handGesturesIntensity: cfg.handGesturesIntensity ?? 0.72,
-    emotionalTone: cfg.emotionalTone ?? 0.55,
-    personalityMode:
-      cfg.personalityMode ??
-      ((cfg.emotionalTone ?? 0.55) >= 0.72
-        ? 'playful'
-        : (cfg.emotionalTone ?? 0.55) <= 0.32
-          ? 'serious'
-          : 'balanced'),
-    danceIntensity: cfg.danceIntensity ?? 0.6,
-    skinTexture: cfg.skinTexture ?? 'smooth',
-    skinTextureIntensity: cfg.skinTextureIntensity ?? 0.6,
-    beautyMarks: cfg.beautyMarks ?? 'none',
-    toothGap: cfg.toothGap ?? 0,
-    bodyType: cfg.bodyType ?? (cfg.gender === 'male' ? 'balanced' : 'sculptural'),
-    bustSize: cfg.bustSize ?? (cfg.gender === 'male' ? 0 : 0.35),
-    bustSeparation: cfg.bustSeparation ?? 0.25,
-    shoulderWidth: cfg.shoulderWidth ?? 0,
-    armMuscularity: cfg.armMuscularity ?? 0,
-    trapeziusSize: cfg.trapeziusSize ?? 0,
-    bodyPose: cfg.bodyPose ?? 'relaxed',
-    legPose: cfg.legPose ?? 'natural',
-    bodyRotation: cfg.bodyRotation ?? 0,
-    hipRotation: cfg.hipRotation ?? 0,
-    clothingStyle: cfg.clothingStyle ?? 'tshirt',
-    bottomStyle: cfg.bottomStyle ?? 'auto',
-    footwearStyle: cfg.footwearStyle ?? 'auto',
-    pantsColor: cfg.pantsColor,
-    bodyShadowIntensity: cfg.bodyShadowIntensity ?? 0.55,
-    lightIntensity: cfg.lightIntensity ?? 0.78,
-    clothingPattern: cfg.clothingPattern ?? 'solid',
-    clothingAccessory: cfg.clothingAccessory ?? 'none',
-    shirtSecondaryColor: cfg.shirtSecondaryColor ?? '#F1F5F9',
-  };
+  return normalizeAvatarConfig(cfg);
+}
+
+function buildInitialGuestConfig(hostInitial: AvatarConfig): AvatarConfig {
+  const ts = hostInitial.talkShowConfig;
+  if (ts?.guestAvatarConfig) {
+    return normalizeAvatarConfig(ts.guestAvatarConfig);
+  }
+  const baseGuestGender = ts?.guestGender ?? 'male';
+  const basePreset = baseGuestGender === 'female' ? SOFIA_PRESET_CONFIG : LUCAS_PRESET_CONFIG;
+  return normalizeAvatarConfig({
+    ...basePreset,
+    gender: baseGuestGender,
+    voice: ts?.guestVoice ?? basePreset.voice,
+    skinColor: ts?.guestSkinColor ?? basePreset.skinColor,
+    hairColor: ts?.guestHairColor ?? basePreset.hairColor,
+    hairStyle: ts?.guestHairStyle ?? basePreset.hairStyle,
+    shirtColor: ts?.guestShirtColor ?? basePreset.shirtColor,
+    clothingStyle: ts?.guestClothingStyle ?? basePreset.clothingStyle,
+    personalityMode: ts?.guestPersonality ?? basePreset.personalityMode,
+    personalityNote: ts?.guestPersonalityNote ?? basePreset.personalityNote,
+  });
+}
+
+function stripSharedStageFields(cfg: AvatarConfig): AvatarConfig {
+  const { talkShowConfig: _ts, sceneMode: _sm, chairStyle: _cs, ...rest } = cfg;
+  return normalizeAvatarConfig(rest);
 }
 
 const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
@@ -967,7 +897,55 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
   onSaveModel,
   onDeleteModel,
 }) => {
-  const [config, setConfig] = useState<AvatarConfig>(() => normalizeConfig(initialConfig));
+  const [hostDraft, setHostDraft] = useState<AvatarConfig>(() => normalizeConfig(initialConfig));
+  const [guestDraft, setGuestDraft] = useState<AvatarConfig>(() => buildInitialGuestConfig(initialConfig));
+  const [editingSeat, setEditingSeat] = useState<'host' | 'guest'>('host');
+  const editingSeatRef = useRef<'host' | 'guest'>('host');
+  editingSeatRef.current = editingSeat;
+  const hostDraftRef = useRef<AvatarConfig>(hostDraft);
+  hostDraftRef.current = hostDraft;
+  const rightScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const config: AvatarConfig =
+    editingSeat === 'guest'
+      ? {
+          ...guestDraft,
+          sceneMode: hostDraft.sceneMode,
+          chairStyle: hostDraft.chairStyle,
+          talkShowConfig: hostDraft.talkShowConfig,
+        }
+      : hostDraft;
+
+  const setConfig: React.Dispatch<React.SetStateAction<AvatarConfig>> = (updater) => {
+    if (editingSeatRef.current === 'host') {
+      setHostDraft((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+      return;
+    }
+    setGuestDraft((prevGuest) => {
+      const mergedView: AvatarConfig = {
+        ...prevGuest,
+        sceneMode: hostDraftRef.current.sceneMode,
+        chairStyle: hostDraftRef.current.chairStyle,
+        talkShowConfig: hostDraftRef.current.talkShowConfig,
+      };
+      const next = typeof updater === 'function' ? updater(mergedView) : updater;
+      if (
+        next.sceneMode !== mergedView.sceneMode ||
+        next.chairStyle !== mergedView.chairStyle ||
+        next.talkShowConfig !== mergedView.talkShowConfig
+      ) {
+        setHostDraft((prevHost) => ({
+          ...prevHost,
+          sceneMode: next.sceneMode,
+          chairStyle: next.chairStyle,
+          talkShowConfig: next.talkShowConfig,
+        }));
+      }
+      const { sceneMode: _sm, chairStyle: _cs, talkShowConfig: _ts, ...guestOnly } = next;
+      return { ...prevGuest, ...guestOnly };
+    });
+  };
+
   const [referenceImage, setReferenceImage] = useState<ReferenceImage | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string>('');
@@ -989,8 +967,31 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
   const [wardrobeFilter, setWardrobeFilter] = useState<'all' | 'male' | 'female'>(() =>
     initialConfig.gender === 'male' ? 'male' : 'female'
   );
+  const [dailyTalkShowTopics, setDailyTalkShowTopics] = useState<TalkShowTopicPreset[]>([]);
+  const [isLoadingDailyTopics, setIsLoadingDailyTopics] = useState(false);
+  const [dailyTopicsDate, setDailyTopicsDate] = useState('');
   const teethPreviewTimerRef = useRef<number | null>(null);
   const wasOpenRef = useRef(false);
+
+  const loadDailyTalkShowTopics = async () => {
+    if (isLoadingDailyTopics) return;
+    setIsLoadingDailyTopics(true);
+    try {
+      const res = await fetch('/api/talkshow/daily-topics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json();
+      if (res.ok && Array.isArray(data.topics)) {
+        setDailyTalkShowTopics(data.topics);
+        setDailyTopicsDate(typeof data.dateLabel === 'string' ? data.dateLabel : 'Hoje');
+      }
+    } catch {
+      // keep existing presets
+    } finally {
+      setIsLoadingDailyTopics(false);
+    }
+  };
 
   const triggerDirectMannerism = (kind: MicroExpressionKind) => {
     setConfig(prev => ({
@@ -1020,12 +1021,16 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
     };
   }, []);
 
-  // Sync draft config only when the modal opens (never clobber active edits)
+  // Sync drafts only when the modal opens (never clobber active edits)
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
-      const normalized = normalizeConfig(initialConfig);
-      setConfig(normalized);
-      setWardrobeFilter(normalized.gender === 'male' ? 'male' : 'female');
+      const normalizedHost = normalizeConfig(initialConfig);
+      const normalizedGuest = buildInitialGuestConfig(initialConfig);
+      setHostDraft(normalizedHost);
+      setGuestDraft(normalizedGuest);
+      setEditingSeat('host');
+      editingSeatRef.current = 'host';
+      setWardrobeFilter(normalizedHost.gender === 'male' ? 'male' : 'female');
     }
     if (!isOpen && wasOpenRef.current) {
       setReferenceImage(null);
@@ -1047,6 +1052,141 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, initialConfig]);
+
+  const activeTalkShowCfg: TalkShowConfig = {
+    ...DEFAULT_TALK_SHOW_CONFIG,
+    ...(hostDraft.talkShowConfig ?? {}),
+  };
+  const hostSeatName = (activeTalkShowCfg.hostName || (hostDraft.gender === 'male' ? 'Lucas' : 'Sofia')).trim();
+  const guestSeatName = (activeTalkShowCfg.guestName || (guestDraft.gender === 'male' ? 'Lucas' : 'Sofia')).trim();
+  const activeSeatName = editingSeat === 'guest' ? guestSeatName : hostSeatName;
+
+  const switchEditingSeat = (seat: 'host' | 'guest', ensureTalkShow = false) => {
+    setEditingSeat(seat);
+    editingSeatRef.current = seat;
+    const seatCfg = seat === 'guest' ? guestDraft : hostDraft;
+    setWardrobeFilter(seatCfg.gender === 'male' ? 'male' : 'female');
+    if ((ensureTalkShow || seat === 'guest') && hostDraft.sceneMode !== 'talk-show') {
+      setHostDraft((prev) => ({
+        ...prev,
+        sceneMode: 'talk-show',
+        chairStyle: prev.chairStyle ?? 'studio',
+        talkShowConfig: {
+          ...DEFAULT_TALK_SHOW_CONFIG,
+          hostName: prev.gender === 'male' ? 'Lucas' : 'Sofia',
+          ...(prev.talkShowConfig ?? {}),
+        },
+      }));
+    }
+  };
+
+  const handleSwapSeats = () => {
+    const prevHostClean = stripSharedStageFields(hostDraft);
+    const prevGuestClean = stripSharedStageFields(guestDraft);
+    const ts = {
+      ...DEFAULT_TALK_SHOW_CONFIG,
+      ...(hostDraft.talkShowConfig ?? {}),
+    };
+    setHostDraft({
+      ...prevGuestClean,
+      sceneMode: hostDraft.sceneMode ?? 'talk-show',
+      chairStyle: hostDraft.chairStyle ?? 'studio',
+      talkShowConfig: {
+        ...ts,
+        hostName: ts.guestName || 'Lucas',
+        guestName: ts.hostName || 'Sofia',
+        hostTopic: ts.guestTopic,
+        guestTopic: ts.hostTopic,
+        hostPersonality: prevGuestClean.personalityMode,
+        hostPersonalityNote: prevGuestClean.personalityNote,
+        guestPersonality: prevHostClean.personalityMode,
+        guestPersonalityNote: prevHostClean.personalityNote,
+        guestGender: prevHostClean.gender,
+        guestVoice: prevHostClean.voice,
+        guestSkinColor: prevHostClean.skinColor,
+        guestHairColor: prevHostClean.hairColor,
+        guestHairStyle: prevHostClean.hairStyle,
+        guestShirtColor: prevHostClean.shirtColor,
+        guestClothingStyle: prevHostClean.clothingStyle,
+        guestAvatarConfig: prevHostClean,
+      },
+    });
+    setGuestDraft(prevHostClean);
+    setSaveFeedback('Avatar 1 e Avatar 2 invertidos (1 ↔ 2)!');
+    setTimeout(() => setSaveFeedback(''), 2400);
+  };
+
+  const applyCharacterPresetToSeat = (
+    presetConfig: AvatarConfig,
+    defaultCharacterName: string,
+    targetSeat: 'host' | 'guest' = editingSeat
+  ) => {
+    const clean = stripSharedStageFields(presetConfig);
+    if (targetSeat === 'host') {
+      setHostDraft((prev) => ({
+        ...prev,
+        ...clean,
+        talkShowConfig: {
+          ...DEFAULT_TALK_SHOW_CONFIG,
+          ...(prev.talkShowConfig ?? {}),
+          hostName: defaultCharacterName,
+          hostPersonality: clean.personalityMode,
+          hostPersonalityNote: clean.personalityNote,
+          ...(clean.regionId ? { regionId: clean.regionId } : {}),
+        },
+      }));
+    } else {
+      setGuestDraft(clean);
+      setHostDraft((prev) => ({
+        ...prev,
+        sceneMode: 'talk-show',
+        talkShowConfig: {
+          ...DEFAULT_TALK_SHOW_CONFIG,
+          ...(prev.talkShowConfig ?? {}),
+          guestName: defaultCharacterName,
+          guestGender: clean.gender,
+          guestVoice: clean.voice,
+          guestSkinColor: clean.skinColor,
+          guestHairColor: clean.hairColor,
+          guestHairStyle: clean.hairStyle,
+          guestShirtColor: clean.shirtColor,
+          guestClothingStyle: clean.clothingStyle,
+          guestAvatarConfig: clean,
+          guestPersonality: clean.personalityMode,
+          guestPersonalityNote: clean.personalityNote,
+          ...(clean.regionId ? { regionId: clean.regionId } : {}),
+        },
+      }));
+    }
+    setWardrobeFilter(clean.gender === 'male' ? 'male' : 'female');
+    setSaveFeedback(`"${defaultCharacterName}" carregado no Avatar ${targetSeat === 'host' ? '1' : '2'}!`);
+    setTimeout(() => setSaveFeedback(''), 2400);
+  };
+
+  const buildFinalConfigToSave = (): AvatarConfig => {
+    const cleanGuest = stripSharedStageFields(guestDraft);
+    const cleanHost = normalizeConfig(hostDraft);
+    const ts: TalkShowConfig = {
+      ...DEFAULT_TALK_SHOW_CONFIG,
+      ...(cleanHost.talkShowConfig ?? {}),
+      guestGender: cleanGuest.gender,
+      guestVoice: cleanGuest.voice,
+      guestSkinColor: cleanGuest.skinColor,
+      guestHairColor: cleanGuest.hairColor,
+      guestHairStyle: cleanGuest.hairStyle,
+      guestShirtColor: cleanGuest.shirtColor,
+      guestClothingStyle: cleanGuest.clothingStyle,
+      guestAvatarConfig: cleanGuest,
+      hostPersonality: cleanHost.personalityMode ?? 'playful',
+      hostPersonalityNote: cleanHost.personalityNote ?? '',
+      guestPersonality: cleanGuest.personalityMode ?? 'balanced',
+      guestPersonalityNote: cleanGuest.personalityNote ?? '',
+    };
+    return {
+      ...cleanHost,
+      talkShowConfig: ts,
+    };
+  };
 
   if (!isOpen) {
     return null;
@@ -1134,6 +1274,7 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
   const effectiveBeautyMarks: BeautyMarkStyle = config.beautyMarks ?? 'none';
   const effectiveToothGap = config.toothGap ?? 0;
   const effectiveBodyType: BodyType = config.bodyType ?? (config.gender === 'male' ? 'balanced' : 'sculptural');
+  const effectiveAvatarHeight = resolveAvatarHeight(config);
   const effectiveBustSize = config.bustSize ?? (config.gender === 'male' ? 0 : 0.35);
   const effectiveBustSeparation = config.bustSeparation ?? 0.25;
   const effectiveShoulderWidth = config.shoulderWidth ?? 0;
@@ -1342,6 +1483,14 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
         bustSeparation: gender === 'female'
           ? (prev.bustSeparation ?? 0.25)
           : (prev.bustSeparation ?? 0.15),
+        avatarHeight:
+          gender === 'male'
+            ? (prev.gender === 'female' && (prev.avatarHeight === undefined || prev.avatarHeight <= 0.99)
+                ? getDefaultAvatarHeight('male')
+                : (prev.avatarHeight ?? getDefaultAvatarHeight('male')))
+            : (prev.gender === 'male' && (prev.avatarHeight === undefined || prev.avatarHeight >= 1.01)
+                ? getDefaultAvatarHeight('female')
+                : (prev.avatarHeight ?? getDefaultAvatarHeight('female'))),
       };
     });
   };
@@ -1387,16 +1536,29 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
 
   const handleSaveNamedModel = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = modelName.trim();
+    const trimmed = (modelName.trim() || activeSeatName).trim();
     if (!trimmed) return;
-    onSaveModel(trimmed, config);
+    onSaveModel(trimmed, stripSharedStageFields(config));
     setModelName('');
-    setSaveFeedback(`Modelo "${trimmed}" gravado!`);
+    setSaveFeedback(`Personagem "${trimmed}" gravado!`);
     setTimeout(() => setSaveFeedback(''), 2500);
   };
 
   const handleReset = () => {
-    setConfig(config.gender === 'male' ? malePreset : femalePreset);
+    const baseReset =
+      editingSeat === 'guest'
+        ? guestDraft.gender === 'female'
+          ? SOFIA_PRESET_CONFIG
+          : LUCAS_PRESET_CONFIG
+        : config.gender === 'male'
+          ? malePreset
+          : femalePreset;
+    setConfig((prev) => ({
+      ...stripSharedStageFields(baseReset),
+      sceneMode: prev.sceneMode,
+      chairStyle: prev.chairStyle,
+      talkShowConfig: prev.talkShowConfig,
+    }));
     setReferenceImage(null);
     setAnalyzeError('');
   };
@@ -1443,53 +1605,81 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
             <div
               className={`${
                 showMobilePreview ? 'flex' : 'hidden sm:flex'
-              } sticky top-0 z-20 sm:static flex-col items-center justify-center bg-black rounded-xl py-1.5 px-2 sm:p-2.5 border border-gray-800 shadow-md sm:shadow-none`}
+              } sticky top-0 z-20 sm:static flex-col items-center justify-center bg-black rounded-xl py-1.5 px-2 sm:p-2.5 border ${
+                editingSeat === 'guest' ? 'border-amber-500/50' : 'border-cyan-500/40'
+              } shadow-md sm:shadow-none`}
             >
-              <div className="w-full flex items-center justify-end gap-1 mb-1">
-                <button
-                  type="button"
-                  onClick={() => setPreviewFraming('full')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                    previewFraming === 'full'
-                      ? 'bg-cyan-600 text-white'
-                      : 'bg-gray-700/80 hover:bg-gray-600 text-gray-300'
-                  }`}
-                >
-                  Pés
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewFraming('thighs')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                    previewFraming === 'thighs'
-                      ? 'bg-cyan-600 text-white'
-                      : 'bg-gray-700/80 hover:bg-gray-600 text-gray-300'
-                  }`}
-                >
-                  Coxas
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewFraming('waist')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                    previewFraming === 'waist'
-                      ? 'bg-cyan-600 text-white'
-                      : 'bg-gray-700/80 hover:bg-gray-600 text-gray-300'
-                  }`}
-                >
-                  Cintura
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewFraming('portrait')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
-                    previewFraming === 'portrait'
-                      ? 'bg-cyan-600 text-white'
-                      : 'bg-gray-700/80 hover:bg-gray-600 text-gray-300'
-                  }`}
-                >
-                  Rosto
-                </button>
+              <div className="w-full flex items-center justify-between gap-1 mb-1.5">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => switchEditingSeat('host')}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+                      editingSeat === 'host'
+                        ? 'bg-cyan-600 text-white'
+                        : 'bg-gray-800 hover:bg-gray-700 text-gray-300'
+                    }`}
+                  >
+                    1 · {hostSeatName}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchEditingSeat('guest', true)}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors cursor-pointer ${
+                      editingSeat === 'guest'
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-gray-800 hover:bg-gray-700 text-gray-300'
+                    }`}
+                  >
+                    2 · {guestSeatName}
+                  </button>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewFraming('full')}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                      previewFraming === 'full'
+                        ? 'bg-cyan-600 text-white'
+                        : 'bg-gray-700/80 hover:bg-gray-600 text-gray-300'
+                    }`}
+                  >
+                    Pés
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewFraming('thighs')}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                      previewFraming === 'thighs'
+                        ? 'bg-cyan-600 text-white'
+                        : 'bg-gray-700/80 hover:bg-gray-600 text-gray-300'
+                    }`}
+                  >
+                    Coxas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewFraming('waist')}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                      previewFraming === 'waist'
+                        ? 'bg-cyan-600 text-white'
+                        : 'bg-gray-700/80 hover:bg-gray-600 text-gray-300'
+                    }`}
+                  >
+                    Cintura
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewFraming('portrait')}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
+                      previewFraming === 'portrait'
+                        ? 'bg-cyan-600 text-white'
+                        : 'bg-gray-700/80 hover:bg-gray-600 text-gray-300'
+                    }`}
+                  >
+                    Rosto
+                  </button>
+                </div>
               </div>
               <div className="shrink-0 flex items-center justify-center">
                 <Face
@@ -1500,6 +1690,7 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                   isCameraOn={false}
                   size={previewFraming === 'full' ? 120 : previewFraming === 'thighs' ? 148 : previewFraming === 'waist' ? 168 : 162}
                   framing={previewFraming}
+                  stageMaxHeightScale={previewFraming === 'full' || previewFraming === 'thighs' ? 1.14 : undefined}
                   className="max-h-[240px] sm:max-h-[300px] w-auto"
                   headYawOverride={previewHeadYaw}
                   headPitchOverride={previewHeadPitch}
@@ -2034,24 +2225,30 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
 
           {/* Save & Manage Custom Models */}
           <div className="hidden sm:block bg-gray-800/70 rounded-xl p-3 border border-gray-700/80 space-y-2.5">
-            <h3 className="text-xs font-orbitron text-cyan-300 uppercase tracking-wider">
-              Gravar Modelo para Utilizar
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-orbitron text-cyan-300 uppercase tracking-wider">
+                Personagens Salvos ({savedModels.length})
+              </h3>
+              <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                editingSeat === 'guest' ? 'bg-amber-500/20 text-amber-300' : 'bg-cyan-500/20 text-cyan-300'
+              }`}>
+                Gravando Av. {editingSeat === 'host' ? '1' : '2'}
+              </span>
+            </div>
             <form onSubmit={handleSaveNamedModel} className="flex gap-2">
               <input
                 type="text"
                 value={modelName}
                 onChange={e => setModelName(e.target.value)}
-                placeholder="Ex: Sofia Cacheada"
+                placeholder={`Nome (ex: ${activeSeatName})`}
                 maxLength={32}
                 className="flex-1 min-w-0 bg-gray-900 border border-gray-600 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
               />
               <button
                 type="submit"
-                disabled={!modelName.trim()}
-                className="bg-emerald-600 hover:bg-emerald-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-semibold px-3 py-1.5 rounded-lg text-xs transition-colors shrink-0 cursor-pointer"
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3 py-1.5 rounded-lg text-xs transition-colors shrink-0 cursor-pointer"
               >
-                Gravar
+                Salvar
               </button>
             </form>
             {saveFeedback && (
@@ -2059,41 +2256,34 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
             )}
 
             {savedModels.length > 0 ? (
-              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
                 {savedModels.map(model => (
                   <div
                     key={model.id}
-                    className="flex items-center justify-between gap-2 bg-gray-900/80 border border-gray-700 rounded-lg px-2.5 py-1.5"
+                    className="flex flex-col gap-1 bg-gray-900/85 border border-gray-700 rounded-lg px-2.5 py-1.5"
                   >
-                    <button
-                      type="button"
-                      onClick={() => setConfig(normalizeConfig(model.config))}
-                      className="flex items-center gap-2 text-left flex-1 min-w-0 hover:text-cyan-300 transition-colors cursor-pointer"
-                      title="Carregar na prévia"
-                    >
-                      <span
-                        className="w-3.5 h-3.5 rounded-full border border-white/30 shrink-0"
-                        style={{ backgroundColor: model.config.hairColor }}
-                      />
-                      <span
-                        className="w-3 h-3 rounded-full border border-white/30 shrink-0 -ml-2.5"
-                        style={{ backgroundColor: model.config.irisColor }}
-                      />
-                      <span className="text-xs font-medium truncate">{model.name}</span>
-                    </button>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => onSave(normalizeConfig(model.config))}
-                        className="px-2 py-0.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-[11px] font-semibold cursor-pointer"
+                        onClick={() => applyCharacterPresetToSeat(model.config, model.name, editingSeat)}
+                        className="flex items-center gap-2 text-left flex-1 min-w-0 hover:text-cyan-300 transition-colors cursor-pointer"
+                        title={`Carregar no Avatar ${editingSeat === 'host' ? '1' : '2'}`}
                       >
-                        Usar
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-white/30 shrink-0"
+                          style={{ backgroundColor: model.config.hairColor }}
+                        />
+                        <span
+                          className="w-3 h-3 rounded-full border border-white/30 shrink-0 -ml-2.5"
+                          style={{ backgroundColor: model.config.irisColor }}
+                        />
+                        <span className="text-xs font-semibold truncate">{model.name}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => onDeleteModel(model.id)}
-                        className="p-1 text-gray-400 hover:text-red-400 transition-colors cursor-pointer"
-                        title="Excluir modelo"
+                        className="p-0.5 text-gray-400 hover:text-red-400 transition-colors cursor-pointer shrink-0"
+                        title="Excluir personagem"
                         aria-label={`Excluir modelo ${model.name}`}
                       >
                         <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -2101,12 +2291,34 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                         </svg>
                       </button>
                     </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          switchEditingSeat('host');
+                          applyCharacterPresetToSeat(model.config, model.name, 'host');
+                        }}
+                        className="flex-1 py-0.5 bg-cyan-700/80 hover:bg-cyan-600 text-white rounded text-[10px] font-semibold cursor-pointer"
+                      >
+                        → Avatar 1
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          switchEditingSeat('guest', true);
+                          applyCharacterPresetToSeat(model.config, model.name, 'guest');
+                        }}
+                        className="flex-1 py-0.5 bg-amber-600/85 hover:bg-amber-500 text-white rounded text-[10px] font-semibold cursor-pointer"
+                      >
+                        → Avatar 2
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
             ) : (
               <p className="text-[11px] text-gray-400">
-                Salve combinações de rosto, olhos, nariz e cabelo para alternar rapidamente.
+                Personalize o rosto, corpo e personalidade, dê um nome e salve para usar no Avatar 1, Avatar 2 ou Solo.
               </p>
             )}
           </div>
@@ -2152,9 +2364,18 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
 
         {/* Right / Bottom Column: All Customization Controls */}
         <div className="sm:flex-1 flex flex-col sm:min-h-0">
-          <div className="p-4 sm:p-5 sm:overflow-y-auto space-y-4 sm:flex-1">
+          <div ref={rightScrollRef} className="p-4 sm:p-5 sm:overflow-y-auto space-y-4 sm:flex-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg sm:text-xl font-orbitron text-cyan-300">Personalizar Avatar</h2>
+              <div>
+                <h2 className="text-lg sm:text-xl font-orbitron text-cyan-300">
+                  {hostDraft.sceneMode === 'talk-show'
+                    ? `Estúdio Talk Show — Editando Avatar ${editingSeat === 'host' ? '1' : '2'}`
+                    : 'Personalizar Avatar & Personagens'}
+                </h2>
+                <p className="text-[11px] text-gray-400">
+                  Escolha abaixo qual avatar editar (Sofia, Lucas ou crie novos) com físico e personalidade independentes.
+                </p>
+              </div>
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -2173,17 +2394,249 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
               </div>
             </div>
 
+            {/* Dual-Avatar Seat Switcher (Avatar 1 Sofia / Host vs Avatar 2 Lucas / Guest) */}
+            <div className="bg-gray-900/80 border border-gray-700/90 rounded-xl p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+                  Qual Avatar Você Está Configurando Agora?
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleSwapSeats}
+                    className="px-2 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-600 text-[11px] font-semibold text-gray-200 cursor-pointer"
+                    title="Inverter Avatar 1 com Avatar 2"
+                  >
+                    ⇄ Inverter (1 ↔ 2)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setHostDraft((prev) => ({
+                        ...prev,
+                        sceneMode: prev.sceneMode === 'talk-show' ? 'seated-chair' : 'talk-show',
+                        chairStyle: prev.chairStyle ?? 'studio',
+                        talkShowConfig: prev.talkShowConfig ?? DEFAULT_TALK_SHOW_CONFIG,
+                      }))
+                    }
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                      hostDraft.sceneMode === 'talk-show'
+                        ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200'
+                        : 'bg-gray-800 hover:bg-gray-700 border-amber-500/50 text-amber-200'
+                    }`}
+                  >
+                    {hostDraft.sceneMode === 'talk-show' ? 'Talk Show (2 Avatares): Ativo' : 'Ativar Talk Show (2 Avatares)'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => switchEditingSeat('host')}
+                  className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    editingSeat === 'host'
+                      ? 'bg-cyan-950/75 border-cyan-400 shadow-lg shadow-cyan-500/10'
+                      : 'bg-gray-950/60 border-gray-700 hover:border-gray-500'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="w-7 h-7 rounded-full border-2 border-cyan-300/70 shrink-0"
+                      style={{ backgroundColor: hostDraft.skinColor }}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-cyan-200 truncate">
+                        Avatar 1 · Esquerda ({hostSeatName})
+                      </div>
+                      <div className="text-[10px] text-gray-300 truncate">
+                        {hostDraft.gender === 'female' ? 'Fem.' : 'Masc.'} · Voz {hostDraft.voice} ·{' '}
+                        {hostDraft.personalityMode === 'playful'
+                          ? 'Brincalhão'
+                          : hostDraft.personalityMode === 'serious'
+                            ? 'Sério'
+                            : 'Equilibrado'}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      editingSeat === 'host' ? 'bg-cyan-500 text-gray-950' : 'bg-gray-800 text-gray-400'
+                    }`}
+                  >
+                    {editingSeat === 'host' ? 'EDITANDO' : 'Editar'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => switchEditingSeat('guest', true)}
+                  className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                    editingSeat === 'guest'
+                      ? 'bg-amber-950/75 border-amber-400 shadow-lg shadow-amber-500/10'
+                      : 'bg-gray-950/60 border-gray-700 hover:border-gray-500'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="w-7 h-7 rounded-full border-2 border-amber-300/70 shrink-0"
+                      style={{ backgroundColor: guestDraft.skinColor }}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-amber-200 truncate">
+                        Avatar 2 · Direita ({guestSeatName})
+                      </div>
+                      <div className="text-[10px] text-gray-300 truncate">
+                        {guestDraft.gender === 'female' ? 'Fem.' : 'Masc.'} · Voz {guestDraft.voice} ·{' '}
+                        {guestDraft.personalityMode === 'playful'
+                          ? 'Brincalhão'
+                          : guestDraft.personalityMode === 'serious'
+                            ? 'Sério'
+                            : 'Equilibrado'}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      editingSeat === 'guest' ? 'bg-amber-400 text-gray-950' : 'bg-gray-800 text-gray-400'
+                    }`}
+                  >
+                    {editingSeat === 'guest' ? 'EDITANDO' : 'Editar'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Active Character Name, Presets, Personality & Bio */}
+              <div
+                className={`rounded-xl p-3 border space-y-2.5 ${
+                  editingSeat === 'guest'
+                    ? 'bg-amber-950/20 border-amber-500/35'
+                    : 'bg-cyan-950/20 border-cyan-500/35'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white">
+                    Identidade &amp; Personalidade — Avatar {editingSeat === 'host' ? '1' : '2'} ({activeSeatName})
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {CHARACTER_CREATOR_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => applyCharacterPresetToSeat(preset.config, preset.defaultName, editingSeat)}
+                        className="px-2 py-0.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-600 text-[10px] font-semibold text-cyan-200 cursor-pointer"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const starter = editingSeat === 'guest' ? LUCAS_PRESET_CONFIG : SOFIA_PRESET_CONFIG;
+                        applyCharacterPresetToSeat(
+                          { ...starter, personalityNote: '' },
+                          'Novo Personagem',
+                          editingSeat
+                        );
+                        setModelName('');
+                      }}
+                      className="px-2 py-0.5 rounded bg-emerald-700/80 hover:bg-emerald-600 text-[10px] font-bold text-white cursor-pointer"
+                    >
+                      + Criar Novo
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase tracking-wider text-gray-300 mb-1">
+                      Nome no Palco (Avatar {editingSeat === 'host' ? '1' : '2'})
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={32}
+                      value={editingSeat === 'host' ? activeTalkShowCfg.hostName : activeTalkShowCfg.guestName}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setHostDraft((prev) => ({
+                          ...prev,
+                          talkShowConfig: {
+                            ...DEFAULT_TALK_SHOW_CONFIG,
+                            ...(prev.talkShowConfig ?? {}),
+                            ...(editingSeat === 'host' ? { hostName: val } : { guestName: val }),
+                          },
+                        }));
+                      }}
+                      placeholder={editingSeat === 'host' ? 'Ex: Sofia' : 'Ex: Lucas'}
+                      className="w-full bg-gray-900 border border-gray-600 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold uppercase tracking-wider text-gray-300 mb-1">
+                      Personalidade Corporal &amp; na Fala
+                    </label>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { mode: 'serious' as PersonalityMode, label: 'Sério', tone: 0.14 },
+                          { mode: 'balanced' as PersonalityMode, label: 'Equilibrado', tone: 0.55 },
+                          { mode: 'playful' as PersonalityMode, label: 'Brincalhão', tone: 0.92 },
+                        ] as const
+                      ).map((item) => (
+                        <button
+                          key={item.mode}
+                          type="button"
+                          onClick={() =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              personalityMode: item.mode,
+                              emotionalTone: item.tone,
+                            }))
+                          }
+                          className={`py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                            effectivePersonalityMode === item.mode
+                              ? item.mode === 'playful'
+                                ? 'bg-amber-500 text-gray-950'
+                                : item.mode === 'serious'
+                                  ? 'bg-slate-500 text-white'
+                                  : 'bg-cyan-600 text-white'
+                              : 'bg-gray-800 hover:bg-gray-700 text-gray-300'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-gray-300 mb-1">
+                    Personalidade / Jeito de Ser no Debate (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={180}
+                    value={config.personalityNote ?? ''}
+                    onChange={(e) => setConfig((prev) => ({ ...prev, personalityNote: e.target.value }))}
+                    placeholder="Ex: Produtor cultural da Vila Buarque, apaixonado por cinema, vinil e humor irônico"
+                    className="w-full bg-gray-900 border border-gray-600 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+              </div>
+            </div>
+
             {/* General */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-gray-900/40 p-3.5 rounded-xl border border-gray-700/60">
               <div>
-                <ControlLabel>Gênero</ControlLabel>
+                <ControlLabel>Gênero (Avatar {editingSeat === 'host' ? '1' : '2'})</ControlLabel>
                 <div className="grid grid-cols-2 gap-2">
                   <OptionButton onClick={() => handleGenderChange('female')} isActive={config.gender === 'female'}>Feminino</OptionButton>
                   <OptionButton onClick={() => handleGenderChange('male')} isActive={config.gender === 'male'}>Masculino</OptionButton>
                 </div>
               </div>
               <div>
-                <ControlLabel htmlFor="voice-select">Voz</ControlLabel>
+                <ControlLabel htmlFor="voice-select">Voz (Avatar {editingSeat === 'host' ? '1' : '2'})</ControlLabel>
                 <select
                   id="voice-select"
                   value={config.voice}
@@ -2194,6 +2647,806 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                     <option key={voice.value} value={voice.value}>{voice.label}</option>
                   ))}
                 </select>
+              </div>
+            </div>
+
+            {/* Studio, Chair, Dual-Avatar Talk Show, Reporter & Sports Commentator */}
+            <div className="space-y-3.5 bg-gray-900/65 p-3.5 rounded-xl border border-cyan-500/35">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-700/80 pb-1.5">
+                <h3 className="text-sm font-bold text-cyan-200">
+                  Estúdio, Cadeira, Talk Show &amp; Jornalismo
+                </h3>
+                <span className="text-[11px] text-gray-400">
+                  Sentado · 2 Avatares · Repórter · Esportes
+                </span>
+              </div>
+
+              {/* Scene Mode: Standing | Seated in Chair | Dual-Avatar Talk Show */}
+              <div>
+                <ControlLabel>Modo de Cena</ControlLabel>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'standing', label: 'Em Pé' },
+                      { id: 'seated-chair', label: 'Sentado na Cadeira' },
+                      { id: 'talk-show', label: 'Talk Show (2 Avatares)' },
+                    ] as Array<{ id: AvatarSceneMode; label: string }>
+                  ).map((mode) => (
+                    <OptionButton
+                      key={mode.id}
+                      onClick={() => {
+                        setConfig((prev) => ({
+                          ...prev,
+                          sceneMode: mode.id,
+                          chairStyle: prev.chairStyle ?? 'studio',
+                          talkShowConfig:
+                            mode.id === 'talk-show'
+                              ? {
+                                  ...DEFAULT_TALK_SHOW_CONFIG,
+                                  hostName: prev.gender === 'male' ? 'Lucas' : 'Sofia',
+                                  ...(prev.talkShowConfig ?? {}),
+                                }
+                              : prev.talkShowConfig,
+                        }));
+                        setPreviewFraming('full');
+                      }}
+                      isActive={(config.sceneMode ?? 'standing') === mode.id}
+                    >
+                      {mode.label}
+                    </OptionButton>
+                  ))}
+                </div>
+              </div>
+
+              {/* Chair Style Selector when Seated or Talk Show */}
+              {((config.sceneMode ?? 'standing') === 'seated-chair' || config.sceneMode === 'talk-show') && (
+                <div className="pt-2 border-t border-gray-800 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <ControlLabel>Tipo de Cadeira / Bancada</ControlLabel>
+                    <span className="text-[10px] text-cyan-300/90">
+                      {CHAIR_STYLE_OPTIONS.find((c) => c.id === (config.chairStyle ?? 'studio'))?.hint}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {CHAIR_STYLE_OPTIONS.map((chair) => (
+                      <OptionButton
+                        key={chair.id}
+                        onClick={() => {
+                          setConfig((prev) => ({ ...prev, chairStyle: chair.id as ChairStyle }));
+                          setPreviewFraming('full');
+                        }}
+                        isActive={(config.chairStyle ?? 'studio') === chair.id}
+                      >
+                        {chair.label}
+                      </OptionButton>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Talk Show Dual-Avatar Topic & Guest Configurator */}
+              {config.sceneMode === 'talk-show' && (() => {
+                const ts: TalkShowConfig = {
+                  ...DEFAULT_TALK_SHOW_CONFIG,
+                  ...(config.talkShowConfig ?? {}),
+                };
+                const patchTalkShow = (patch: Partial<TalkShowConfig>) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    talkShowConfig: {
+                      ...DEFAULT_TALK_SHOW_CONFIG,
+                      ...(prev.talkShowConfig ?? {}),
+                      ...patch,
+                    },
+                  }));
+                return (
+                  <div className="pt-2.5 border-t border-gray-800 space-y-3">
+                    {/* Stage Production Options: Posture, Studio Theme, Director Cameras, Auto-Rotate Topics */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-gray-950/60 border border-gray-800 rounded-xl p-2.5">
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                          Postura no Palco
+                        </span>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <OptionButton
+                            onClick={() => patchTalkShow({ posture: 'seated' })}
+                            isActive={(ts.posture ?? 'seated') === 'seated'}
+                          >
+                            Sentados
+                          </OptionButton>
+                          <OptionButton
+                            onClick={() => patchTalkShow({ posture: 'standing' })}
+                            isActive={ts.posture === 'standing'}
+                          >
+                            Em Pé
+                          </OptionButton>
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                          Câmeras &amp; Cortes TV
+                        </span>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <OptionButton
+                            onClick={() => patchTalkShow({ directorCamerasEnabled: true })}
+                            isActive={ts.directorCamerasEnabled !== false}
+                          >
+                            Cortes Auto
+                          </OptionButton>
+                          <OptionButton
+                            onClick={() => patchTalkShow({ directorCamerasEnabled: false })}
+                            isActive={ts.directorCamerasEnabled === false}
+                          >
+                            Câmera Fixa
+                          </OptionButton>
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                          Clima do Cenário
+                        </span>
+                        <div className="grid grid-cols-3 gap-1">
+                          <OptionButton
+                            onClick={() => patchTalkShow({ studioTheme: 'late-night' })}
+                            isActive={(ts.studioTheme ?? 'late-night') === 'late-night'}
+                          >
+                            TV Noturno
+                          </OptionButton>
+                          <OptionButton
+                            onClick={() => patchTalkShow({ studioTheme: 'podcast-warm' })}
+                            isActive={ts.studioTheme === 'podcast-warm'}
+                          >
+                            Podcast
+                          </OptionButton>
+                          <OptionButton
+                            onClick={() => patchTalkShow({ studioTheme: 'arena-blue' })}
+                            isActive={ts.studioTheme === 'arena-blue'}
+                          >
+                            Arena Azul
+                          </OptionButton>
+                        </div>
+                      </div>
+
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                          Rotação de Assuntos
+                        </span>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <OptionButton
+                            onClick={() => patchTalkShow({ autoRotateTopics: true })}
+                            isActive={ts.autoRotateTopics !== false}
+                          >
+                            Rodar Pauta
+                          </OptionButton>
+                          <OptionButton
+                            onClick={() => patchTalkShow({ autoRotateTopics: false })}
+                            isActive={ts.autoRotateTopics === false}
+                          >
+                            Tema Único
+                          </OptionButton>
+                        </div>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                          Telão com Imagens Dinâmicas da Pauta
+                        </span>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <OptionButton
+                            onClick={() => patchTalkShow({ newsImagesEnabled: true })}
+                            isActive={ts.newsImagesEnabled !== false}
+                          >
+                            Puxar Imagens Auto
+                          </OptionButton>
+                          <OptionButton
+                            onClick={() => patchTalkShow({ newsImagesEnabled: false })}
+                            isActive={ts.newsImagesEnabled === false}
+                          >
+                            Ocultar Imagens
+                          </OptionButton>
+                        </div>
+                      </div>
+
+                      <div className="sm:col-span-2 space-y-1.5">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                          Região, Sotaque &amp; Expressões Locais
+                        </span>
+                        <select
+                          aria-label="Região e sotaque do Talk Show"
+                          value={ts.regionId ?? 'sp-paulista'}
+                          onChange={(e) => patchTalkShow({ regionId: e.target.value as BrazilRegionId })}
+                          className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-gray-900 border border-gray-700 text-white focus:outline-none focus:border-amber-400"
+                        >
+                          <optgroup label="Brasil">
+                            {BRAZIL_ONLY_REGIONS.map((reg) => (
+                              <option key={reg.id} value={reg.id}>
+                                {reg.label} — ({reg.expressions.slice(0, 3).join(', ')})
+                              </option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Estados Unidos (América)">
+                            {US_ONLY_REGIONS.map((reg) => (
+                              <option key={reg.id} value={reg.id}>
+                                {reg.label} — ({reg.expressions.slice(0, 3).join(', ')})
+                              </option>
+                            ))}
+                          </optgroup>
+                        </select>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <OptionButton
+                            onClick={() => patchTalkShow({ useTrendingExpressions: true })}
+                            isActive={ts.useTrendingExpressions !== false}
+                          >
+                            Gírias &amp; Trends em Alta: On
+                          </OptionButton>
+                          <OptionButton
+                            onClick={() => patchTalkShow({ useTrendingExpressions: false })}
+                            isActive={ts.useTrendingExpressions === false}
+                          >
+                            Gírias &amp; Trends em Alta: Off
+                          </OptionButton>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <ControlLabel>Pauta do Talk Show (Hoje + {TALK_SHOW_PRESETS.length} Temas)</ControlLabel>
+                        <button
+                          type="button"
+                          onClick={loadDailyTalkShowTopics}
+                          disabled={isLoadingDailyTopics}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-50 border border-amber-500/50 text-[11px] font-semibold text-amber-200 cursor-pointer"
+                        >
+                          {isLoadingDailyTopics
+                            ? 'Carregando Hoje...'
+                            : dailyTalkShowTopics.length > 0
+                              ? `Atualizar Pauta de Hoje`
+                              : 'Carregar Assuntos do Dia'}
+                        </button>
+                      </div>
+
+                      {dailyTalkShowTopics.length > 0 && (
+                        <div className="space-y-1">
+                          <div className="text-[10px] font-semibold text-amber-300">
+                            Assuntos em Alta Hoje ({dailyTopicsDate || 'Atualidades'})
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {dailyTalkShowTopics.map((preset) => (
+                              <button
+                                key={`gear-daily-${preset.label}`}
+                                type="button"
+                                onClick={() =>
+                                  patchTalkShow({
+                                    topic: preset.topic,
+                                    hostTopic: preset.hostTopic,
+                                    guestTopic: preset.guestTopic,
+                                  })
+                                }
+                                className={`px-2 py-1 rounded border text-[10px] font-semibold cursor-pointer ${
+                                  ts.topic === preset.topic
+                                    ? 'bg-amber-500/25 border-amber-400 text-white'
+                                    : 'bg-gray-800 hover:bg-gray-700 border-amber-500/40 text-amber-200'
+                                }`}
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto pr-1">
+                        {TALK_SHOW_PRESETS.map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() =>
+                              patchTalkShow({
+                                topic: preset.topic,
+                                hostTopic: preset.hostTopic,
+                                guestTopic: preset.guestTopic,
+                              })
+                            }
+                            className={`px-2 py-0.5 rounded border text-[10px] font-semibold cursor-pointer ${
+                              ts.topic === preset.topic
+                                ? 'bg-cyan-500/25 border-cyan-400 text-white'
+                                : 'bg-gray-800 hover:bg-gray-700 border-gray-700 text-amber-200'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-300 mb-1">
+                        Tema Principal do Debate
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={160}
+                        value={ts.topic}
+                        onChange={(e) => patchTalkShow({ topic: e.target.value })}
+                        placeholder="Ex.: Inteligência Artificial no trabalho"
+                        className="w-full bg-gray-800 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="bg-gray-950/60 border border-cyan-500/30 rounded-lg p-2.5 space-y-1.5">
+                        <div className="text-[11px] font-bold text-cyan-300">Avatar 1 (Esquerda · Seu Avatar)</div>
+                        <input
+                          type="text"
+                          maxLength={32}
+                          value={ts.hostName}
+                          onChange={(e) => patchTalkShow({ hostName: e.target.value })}
+                          placeholder="Nome do Avatar 1"
+                          className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-cyan-500"
+                        />
+                        <textarea
+                          rows={2}
+                          maxLength={180}
+                          value={ts.hostTopic}
+                          onChange={(e) => patchTalkShow({ hostTopic: e.target.value })}
+                          placeholder="Assunto / ponto de vista que o Avatar 1 vai discutir"
+                          className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-cyan-500 resize-none"
+                        />
+                      </div>
+
+                      <div className="bg-gray-950/60 border border-amber-500/30 rounded-lg p-2.5 space-y-1.5">
+                        <div className="text-[11px] font-bold text-amber-300">Avatar 2 (Direita · Convidado)</div>
+                        <input
+                          type="text"
+                          maxLength={32}
+                          value={ts.guestName}
+                          onChange={(e) => patchTalkShow({ guestName: e.target.value })}
+                          placeholder="Nome do Avatar 2"
+                          className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-amber-500"
+                        />
+                        <textarea
+                          rows={2}
+                          maxLength={180}
+                          value={ts.guestTopic}
+                          onChange={(e) => patchTalkShow({ guestTopic: e.target.value })}
+                          placeholder="Assunto / ponto de vista que o Avatar 2 vai discutir"
+                          className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-amber-500 resize-none"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Quick jump buttons to customize full look & personality of Avatar 1 or Avatar 2 */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          switchEditingSeat('host');
+                          rightScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className={`flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                          editingSeat === 'host'
+                            ? 'bg-cyan-600 border-cyan-400 text-white'
+                            : 'bg-gray-900 hover:bg-gray-800 border-cyan-500/40 text-cyan-200'
+                        }`}
+                      >
+                        <span>Editar Físico &amp; Visual: {hostSeatName}</span>
+                        <span className="text-[10px]">Avatar 1</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          switchEditingSeat('guest', true);
+                          rightScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className={`flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                          editingSeat === 'guest'
+                            ? 'bg-amber-500 border-amber-300 text-gray-950'
+                            : 'bg-gray-900 hover:bg-gray-800 border-amber-500/40 text-amber-200'
+                        }`}
+                      >
+                        <span>Editar Físico &amp; Visual: {guestSeatName}</span>
+                        <span className="text-[10px]">Avatar 2</span>
+                      </button>
+                    </div>
+
+                    {/* Studio Debate Rulers: Polêmica, Surpresa, Persuasão & Falas por Assunto */}
+                    {(() => {
+                      const polemicVal = Math.max(0, Math.min(100, ts.polemicLevel ?? 65));
+                      const unpredVal = Math.max(0, Math.min(100, ts.unpredictabilityLevel ?? 70));
+                      const persuasionVal = Math.max(0, Math.min(100, ts.persuasionLevel ?? 70));
+                      const originalityVal = Math.max(0, Math.min(100, ts.originalityLevel ?? 75));
+                      const turnsPerTopicVal = Math.max(2, Math.min(16, Math.round(ts.turnsPerTopic ?? 8)));
+                      const polemicLabel =
+                        polemicVal <= 25
+                          ? 'Cordial'
+                          : polemicVal <= 55
+                            ? 'Irônico'
+                            : polemicVal <= 80
+                              ? 'Deboche Afiado'
+                              : 'Fogo no Parquinho';
+                      const unpredLabel =
+                        unpredVal <= 30
+                          ? 'Previsível'
+                          : unpredVal <= 65
+                            ? 'Dinâmico'
+                            : unpredVal <= 85
+                              ? 'Imprevisível'
+                              : 'Surpresa Máxima';
+                      const persuasionLabel =
+                        persuasionVal <= 25
+                          ? 'Troca Leve'
+                          : persuasionVal <= 55
+                            ? 'Argumento Firme'
+                            : persuasionVal <= 80
+                              ? 'Tentando Convencer'
+                              : 'Persuasão Máxima';
+                      const originalityLabel =
+                        originalityVal <= 25
+                          ? 'Clássico'
+                          : originalityVal <= 55
+                            ? 'Criativo'
+                            : originalityVal <= 80
+                              ? 'Fora do Clichê'
+                              : 'Zero Clichê';
+
+                      return (
+                        <div className="pt-2.5 border-t border-gray-800/90 space-y-3 bg-gray-950/60 border border-gray-800 rounded-xl p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                                Réguas do Debate (Ritmo, Persuasão &amp; Originalidade)
+                              </div>
+                              <div className="text-[10px] text-gray-400">
+                                Regula deboche, surpresa, persuasão, originalidade fora do clichê e quantas falas cada notícia dura
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {[
+                                { label: 'Mesa Educada', polemicLevel: 20, unpredictabilityLevel: 25, persuasionLevel: 40, originalityLevel: 50 },
+                                { label: 'Resenha & Humor', polemicLevel: 65, unpredictabilityLevel: 72, persuasionLevel: 65, originalityLevel: 80 },
+                                { label: 'Fora da Caixa', polemicLevel: 65, unpredictabilityLevel: 85, persuasionLevel: 80, originalityLevel: 100 },
+                                { label: 'Duelo de Argumentos', polemicLevel: 60, unpredictabilityLevel: 65, persuasionLevel: 95, originalityLevel: 85 },
+                                { label: 'Fogo no Parquinho', polemicLevel: 95, unpredictabilityLevel: 92, persuasionLevel: 95, originalityLevel: 95 },
+                              ].map((mood) => (
+                                <button
+                                  key={mood.label}
+                                  type="button"
+                                  onClick={() =>
+                                    patchTalkShow({
+                                      polemicLevel: mood.polemicLevel,
+                                      unpredictabilityLevel: mood.unpredictabilityLevel,
+                                      persuasionLevel: mood.persuasionLevel,
+                                      originalityLevel: mood.originalityLevel,
+                                    })
+                                  }
+                                  className="px-2 py-0.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-[10px] font-semibold text-gray-200 cursor-pointer"
+                                >
+                                  {mood.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Ruler 1: Polêmica & Deboche */}
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-gray-200">Polêmica / Deboche</span>
+                              <span className="font-bold text-amber-300">
+                                {polemicLabel} · {polemicVal}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={polemicVal}
+                              onChange={(e) => patchTalkShow({ polemicLevel: Number(e.target.value) })}
+                              className="w-full accent-amber-400 cursor-pointer"
+                              aria-label="Régua de Polêmica e Deboche"
+                            />
+                            <div className="flex items-center justify-between text-[10px] text-gray-400">
+                              <span>Cordial / Diplomático</span>
+                              <span>Brincalhão</span>
+                              <span>Polêmica / Deboche</span>
+                            </div>
+                          </div>
+
+                          {/* Ruler 2: Previsibilidade vs Surpresa */}
+                          <div className="space-y-1 pt-1 border-t border-gray-800/70">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-gray-200">Previsibilidade vs. Surpresa</span>
+                              <span className="font-bold text-cyan-300">
+                                {unpredLabel} · {unpredVal}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={unpredVal}
+                              onChange={(e) => patchTalkShow({ unpredictabilityLevel: Number(e.target.value) })}
+                              className="w-full accent-cyan-400 cursor-pointer"
+                              aria-label="Régua de Previsibilidade e Quebra de Ritmo"
+                            />
+                            <div className="flex items-center justify-between text-[10px] text-gray-400">
+                              <span>Previsível / Linear</span>
+                              <span>Espontâneo</span>
+                              <span>Imprevisível / Quebra de Ritmo</span>
+                            </div>
+                          </div>
+
+                          {/* Ruler 3: Persuasão & Intensidade de Argumentos */}
+                          <div className="space-y-1 pt-1 border-t border-gray-800/70">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-gray-200">Persuasão &amp; Intensidade de Argumentos</span>
+                              <span className="font-bold text-rose-300">
+                                {persuasionLabel} · {persuasionVal}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={persuasionVal}
+                              onChange={(e) => patchTalkShow({ persuasionLevel: Number(e.target.value) })}
+                              className="w-full accent-rose-400 cursor-pointer"
+                              aria-label="Régua de Persuasão e Intensidade de Argumentos"
+                            />
+                            <div className="flex items-center justify-between text-[10px] text-gray-400">
+                              <span>Troca Solta</span>
+                              <span>Argumento Firme</span>
+                              <span>Convencer o Colega!</span>
+                            </div>
+                          </div>
+
+                          {/* Ruler 4: Índice de Originalidade (Fora do Clichê) */}
+                          <div className="space-y-1 pt-1 border-t border-gray-800/70">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-gray-200">Índice de Originalidade (Fora do Clichê)</span>
+                              <span className="font-bold text-violet-300">
+                                {originalityLabel} · {originalityVal}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={5}
+                              value={originalityVal}
+                              onChange={(e) => patchTalkShow({ originalityLevel: Number(e.target.value) })}
+                              className="w-full accent-violet-400 cursor-pointer"
+                              aria-label="Índice de originalidade e fuga de clichês"
+                            />
+                            <div className="flex items-center justify-between text-[10px] text-gray-400">
+                              <span>Clássico</span>
+                              <span>Criativo</span>
+                              <span>Zero Clichê / Fora da Caixa</span>
+                            </div>
+                          </div>
+
+                          {/* Ruler 5: Falas por Assunto */}
+                          <div className="space-y-1 pt-1 border-t border-gray-800/70">
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="font-semibold text-gray-200">Falas por Assunto (Notícia)</span>
+                              <span className="font-bold text-emerald-300">
+                                {turnsPerTopicVal} falas ({Math.floor(turnsPerTopicVal / 2)} de cada{turnsPerTopicVal % 2 === 1 ? '+' : ''})
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={2}
+                              max={16}
+                              step={1}
+                              value={turnsPerTopicVal}
+                              onChange={(e) => patchTalkShow({ turnsPerTopic: Number(e.target.value) })}
+                              className="w-full accent-emerald-400 cursor-pointer"
+                              aria-label="Quantidade de falas por assunto"
+                            />
+                            <div className="flex items-center justify-between text-[10px] text-gray-400">
+                              <span>2 · Rápido</span>
+                              <span>8 · 4 de cada (Padrão)</span>
+                              <span>16 · Debate Longo</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                );
+              })()}
+
+              {/* Broadcast Personas: Reporter Brasil, Reporter America (EUA) & Sports Commentator */}
+              <div className="pt-2.5 border-t border-gray-800 space-y-2.5">
+                <ControlLabel>Jornalismo (Brasil &amp; América) e Esportes</ControlLabel>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <OptionButton
+                    onClick={() => {
+                      setConfig((prev) => ({
+                        ...prev,
+                        modality:
+                          prev.modality === 'reporter' ||
+                          prev.modality === 'reporter-america' ||
+                          prev.modality === 'sports-commentator'
+                            ? 'general'
+                            : prev.modality,
+                      }));
+                    }}
+                    isActive={
+                      config.modality !== 'reporter' &&
+                      config.modality !== 'reporter-america' &&
+                      config.modality !== 'sports-commentator'
+                    }
+                  >
+                    Padrão
+                  </OptionButton>
+                  <OptionButton
+                    onClick={() => {
+                      setConfig((prev) => ({
+                        ...prev,
+                        modality: 'reporter',
+                        businessName: 'Canal Brasil News',
+                        newsCategory: prev.newsCategory ?? 'tecnologia',
+                        regionId:
+                          prev.regionId && prev.regionId.startsWith('us-')
+                            ? 'sp-paulista'
+                            : (prev.regionId ?? 'sp-paulista'),
+                        sceneMode: prev.sceneMode === 'talk-show' ? 'seated-chair' : (prev.sceneMode ?? 'seated-chair'),
+                        chairStyle: 'news-desk',
+                        clothingStyle: prev.gender === 'male' ? 'suit-tie' : 'blazer',
+                        shirtColor: '#1E3A5F',
+                      }));
+                      setPreviewFraming('full');
+                    }}
+                    isActive={config.modality === 'reporter'}
+                  >
+                    Repórter Brasil
+                  </OptionButton>
+                  <OptionButton
+                    onClick={() => {
+                      setConfig((prev) => ({
+                        ...prev,
+                        modality: 'reporter-america',
+                        businessName: 'América News EUA',
+                        newsCategory: prev.newsCategory ?? 'atualidades',
+                        regionId:
+                          prev.regionId && prev.regionId.startsWith('us-')
+                            ? prev.regionId
+                            : 'us-nyc',
+                        sceneMode: prev.sceneMode === 'talk-show' ? 'seated-chair' : (prev.sceneMode ?? 'seated-chair'),
+                        chairStyle: 'news-desk',
+                        clothingStyle: prev.gender === 'male' ? 'suit-tie' : 'blazer',
+                        shirtColor: '#172554',
+                      }));
+                      setPreviewFraming('full');
+                    }}
+                    isActive={config.modality === 'reporter-america'}
+                  >
+                    Repórter América (EUA)
+                  </OptionButton>
+                  <OptionButton
+                    onClick={() => {
+                      setConfig((prev) => ({
+                        ...prev,
+                        modality: 'sports-commentator',
+                        businessName: 'Arena Esporte Total',
+                        sceneMode: prev.sceneMode === 'talk-show' ? 'seated-chair' : (prev.sceneMode ?? 'seated-chair'),
+                        chairStyle: 'news-desk',
+                        clothingStyle: prev.gender === 'male' ? 'blazer' : 'jacket',
+                        shirtColor: '#0F172A',
+                      }));
+                      setPreviewFraming('full');
+                    }}
+                    isActive={config.modality === 'sports-commentator'}
+                  >
+                    Comentarista Esportivo
+                  </OptionButton>
+                </div>
+
+                {(config.modality === 'reporter' ||
+                  config.modality === 'reporter-america' ||
+                  config.modality === 'sports-commentator') && (
+                  <div className="space-y-2 bg-gray-950/55 p-2 rounded-lg border border-gray-800">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <OptionButton
+                        onClick={() => setConfig((prev) => ({ ...prev, newsImagesEnabled: true }))}
+                        isActive={config.newsImagesEnabled !== false}
+                      >
+                        Imagens da Notícia: On
+                      </OptionButton>
+                      <OptionButton
+                        onClick={() => setConfig((prev) => ({ ...prev, newsImagesEnabled: false }))}
+                        isActive={config.newsImagesEnabled === false}
+                      >
+                        Imagens da Notícia: Off
+                      </OptionButton>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-300 mb-1">
+                        Região, Cidade &amp; Modo de Falar (Brasil / EUA)
+                      </span>
+                      <select
+                        aria-label="Região e modo de falar do repórter"
+                        value={config.regionId ?? 'sp-paulista'}
+                        onChange={(e) =>
+                          setConfig((prev) => ({ ...prev, regionId: e.target.value as BrazilRegionId }))
+                        }
+                        className="w-full px-2.5 py-1.5 rounded-lg text-xs bg-gray-900 border border-gray-700 text-white focus:outline-none focus:border-amber-400"
+                      >
+                        <optgroup label="Brasil">
+                          {BRAZIL_ONLY_REGIONS.map((reg) => (
+                            <option key={reg.id} value={reg.id}>
+                              {reg.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Estados Unidos (América)">
+                          {US_ONLY_REGIONS.map((reg) => (
+                            <option key={reg.id} value={reg.id}>
+                              {reg.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {/* Daily News Beat Selector for Reporter & Reporter America */}
+                {(config.modality === 'reporter' || config.modality === 'reporter-america') && (
+                  <div className="space-y-2 bg-gray-950/55 p-2.5 rounded-lg border border-sky-500/30">
+                    <span className="block text-[11px] font-semibold text-sky-300">
+                      Assunto da Reportagem do Dia
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      {NEWS_CATEGORY_OPTIONS.map((cat) => (
+                        <OptionButton
+                          key={cat.id}
+                          onClick={() =>
+                            setConfig((prev) => ({ ...prev, newsCategory: cat.id as NewsCategory }))
+                          }
+                          isActive={(config.newsCategory ?? 'tecnologia') === cat.id}
+                        >
+                          {cat.label}
+                        </OptionButton>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={140}
+                      value={config.newsCustomTopic ?? ''}
+                      onChange={(e) =>
+                        setConfig((prev) => ({ ...prev, newsCustomTopic: e.target.value }))
+                      }
+                      placeholder="Pauta específica opcional (ex.: IA, dólar, inflação, Copa...)"
+                      className="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+                )}
+
+                {/* Custom Match / Sports Focus for Sports Commentator */}
+                {config.modality === 'sports-commentator' && (
+                  <div className="space-y-1.5 bg-gray-950/55 p-2.5 rounded-lg border border-emerald-500/30">
+                    <span className="block text-[11px] font-semibold text-emerald-300">
+                      Tema / Jogo do Dia (opcional)
+                    </span>
+                    <input
+                      type="text"
+                      maxLength={140}
+                      value={config.newsCustomTopic ?? ''}
+                      onChange={(e) =>
+                        setConfig((prev) => ({ ...prev, newsCustomTopic: e.target.value }))
+                      }
+                      placeholder="Ex.: Rodada do Brasileirão, Champions League, NBA, Fórmula 1..."
+                      className="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                )}
               </div>
             </div>
 
@@ -2365,8 +3618,62 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
                 </div>
               </div>
 
-              {/* Bust / Chest Volume + Separation + Shoulder Width */}
+              {/* Physical Height + Bust / Chest Volume + Separation + Shoulder Width */}
               <div className="pt-2 border-t border-gray-700/60 space-y-3">
+                {/* Altura / Estatura (Masculino e Feminino) */}
+                <div className="space-y-1.5 pb-2 border-b border-gray-700/50">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="avatarHeightSlider" className="text-xs font-semibold uppercase tracking-wide text-cyan-200">
+                      Altura / Estatura ({formatAvatarHeightMeters(effectiveAvatarHeight)})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfig(prev => ({
+                          ...prev,
+                          avatarHeight: getDefaultAvatarHeight(prev.gender),
+                        }));
+                        setPreviewFraming('full');
+                      }}
+                      className="text-[10px] text-cyan-400 hover:text-cyan-300 font-semibold cursor-pointer"
+                    >
+                      Padrão ({config.gender === 'male' ? '1,82 m' : '1,65 m'})
+                    </button>
+                  </div>
+                  <input
+                    type="range"
+                    id="avatarHeightSlider"
+                    min="0.86"
+                    max="1.14"
+                    step="0.01"
+                    value={effectiveAvatarHeight}
+                    onChange={e => {
+                      setConfig(prev => ({ ...prev, avatarHeight: parseFloat(e.target.value) }));
+                      setPreviewFraming('full');
+                    }}
+                    className="w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer accent-cyan-400"
+                  />
+                  <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                    {[
+                      { label: 'Baixo(a) · 1,55m', value: 0.89 },
+                      { label: 'Fem. · 1,65m', value: 0.95 },
+                      { label: 'Masc. · 1,82m', value: 1.05 },
+                      { label: 'Alto(a) · 1,94m', value: 1.12 },
+                    ].map(preset => (
+                      <OptionButton
+                        key={preset.label}
+                        onClick={() => {
+                          setConfig(prev => ({ ...prev, avatarHeight: preset.value }));
+                          setPreviewFraming('full');
+                        }}
+                        isActive={Math.abs(effectiveAvatarHeight - preset.value) < 0.02}
+                      >
+                        {preset.label}
+                      </OptionButton>
+                    ))}
+                  </div>
+                </div>
+
                 {/* Volume do Busto / Peitoral */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -4669,43 +5976,69 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
 
             {/* Mobile Save Model section (visible on very narrow screens <640px) */}
             <div className="sm:hidden bg-gray-900/40 p-3.5 rounded-xl border border-gray-700/60 space-y-2.5">
-              <h3 className="text-sm font-bold text-cyan-200 border-b border-gray-700 pb-1.5">Gravar Modelo para Utilizar</h3>
+              <h3 className="text-sm font-bold text-cyan-200 border-b border-gray-700 pb-1.5">
+                Salvar &amp; Gerenciar Personagens (Av. {editingSeat === 'host' ? '1' : '2'})
+              </h3>
               <form onSubmit={handleSaveNamedModel} className="flex gap-2">
                 <input
                   type="text"
                   value={modelName}
                   onChange={e => setModelName(e.target.value)}
-                  placeholder="Ex: Sofia Cacheada"
+                  placeholder={`Nome (ex: ${activeSeatName})`}
                   maxLength={32}
                   className="flex-1 min-w-0 bg-gray-900 border border-gray-600 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
                 />
                 <button
                   type="submit"
-                  disabled={!modelName.trim()}
-                  className="bg-emerald-600 hover:bg-emerald-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-semibold px-3 py-1.5 rounded-lg text-xs transition-colors shrink-0 cursor-pointer"
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-3 py-1.5 rounded-lg text-xs transition-colors shrink-0 cursor-pointer"
                 >
-                  Gravar
+                  Salvar
                 </button>
               </form>
               {saveFeedback && <p className="text-xs text-emerald-400 font-medium">{saveFeedback}</p>}
               {savedModels.length > 0 && (
                 <div className="space-y-1.5">
                   {savedModels.map(model => (
-                    <div key={model.id} className="flex items-center justify-between gap-2 bg-gray-900/80 border border-gray-700 rounded-lg px-2.5 py-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setConfig(normalizeConfig(model.config))}
-                        className="text-xs font-medium truncate text-left flex-1 hover:text-cyan-300"
-                      >
-                        {model.name}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSave(normalizeConfig(model.config))}
-                        className="px-2 py-0.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-[11px] font-semibold"
-                      >
-                        Usar
-                      </button>
+                    <div key={model.id} className="flex flex-col gap-1 bg-gray-900/80 border border-gray-700 rounded-lg px-2.5 py-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => applyCharacterPresetToSeat(model.config, model.name, editingSeat)}
+                          className="text-xs font-semibold truncate text-left flex-1 hover:text-cyan-300"
+                        >
+                          {model.name}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteModel(model.id)}
+                          className="p-0.5 text-gray-400 hover:text-red-400"
+                          aria-label={`Excluir modelo ${model.name}`}
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            switchEditingSeat('host');
+                            applyCharacterPresetToSeat(model.config, model.name, 'host');
+                          }}
+                          className="flex-1 py-1 bg-cyan-700/80 hover:bg-cyan-600 text-white rounded text-[10px] font-semibold"
+                        >
+                          → Avatar 1
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            switchEditingSeat('guest', true);
+                            applyCharacterPresetToSeat(model.config, model.name, 'guest');
+                          }}
+                          className="flex-1 py-1 bg-amber-600/85 hover:bg-amber-500 text-white rounded text-[10px] font-semibold"
+                        >
+                          → Avatar 2
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -4733,10 +6066,10 @@ const AvatarCustomizer: React.FC<AvatarCustomizerProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onSave(config)}
+            onClick={() => onSave(buildFinalConfigToSave())}
             className="font-orbitron font-bold text-xs py-2 px-4 sm:px-5 rounded-lg transition-colors bg-green-600 hover:bg-green-500 cursor-pointer"
           >
-            Aplicar Avatar
+            {hostDraft.sceneMode === 'talk-show' ? 'Aplicar 2 Avatares' : 'Aplicar Avatar'}
           </button>
         </div>
       </div>

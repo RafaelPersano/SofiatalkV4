@@ -65,9 +65,25 @@ export type GestureChoreographyKind =
   | 'male_collar_adjust'
   | 'female_graceful_present'
   | 'female_ear_tuck'
-  | 'female_collarbone_poise';
+  | 'female_collarbone_poise'
+  | 'broadcast_sweep'
+  | 'debate_counter'
+  | 'shrug_playful'
+  | 'mic_emphasis'
+  | 'point_to_colleague'
+  | 'hands_on_head_shock'
+  | 'applause_ironic'
+  | 'stop_wait_palm';
 
 export const GESTURE_SHOWCASE_ORDER: { kind: GestureChoreographyKind; label: string }[] = [
+  { kind: 'broadcast_sweep', label: 'Apresentação ampla (Duas mãos TV)' },
+  { kind: 'debate_counter', label: 'Contraponto alternado (Debate)' },
+  { kind: 'point_to_colleague', label: 'Apontando para o colega (Debate)' },
+  { kind: 'stop_wait_palm', label: 'Palma "Calma lá / Espera aí"' },
+  { kind: 'applause_ironic', label: 'Palmas irônicas (Deboche TV)' },
+  { kind: 'hands_on_head_shock', label: 'Mão na testa (Espanto / Choque)' },
+  { kind: 'shrug_playful', label: 'Dar de ombros irônico (Duas mãos)' },
+  { kind: 'mic_emphasis', label: 'Ênfase rítmica de estúdio' },
   { kind: 'male_chop_emphasis', label: 'Ênfase firme (Masculino)' },
   { kind: 'male_confident_fist', label: 'Punho confiante (Masculino)' },
   { kind: 'male_collar_adjust', label: 'Ajeitando gola / postura (Masculino)' },
@@ -555,12 +571,16 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
     trapeziusSize
   );
   const sleeveCoverage = getSleeveCoverage(clothingStyle);
+  const hasElbowSleeve = sleeveCoverage === 'long' || sleeveCoverage === 'off-shoulder';
+  const upperR1 = bodyMetrics.armUpperR1 * depthScale;
   const lowerR0 = bodyMetrics.armLowerR0 * depthScale;
   const lowerR1 = bodyMetrics.armLowerR1 * depthScale;
+  const elbowSleeveR = Math.max(upperR1, lowerR0) + 2.8;
+  const skinStartT = sleeveCoverage === 'long' ? 0.50 : 0;
   const worldForearmPath = buildTaperedLimbPath(
-    worldElbow.x,
-    worldElbow.y,
-    lowerR0,
+    worldElbow.x + (state.x - worldElbow.x) * skinStartT,
+    worldElbow.y + (state.y - worldElbow.y) * skinStartT,
+    lowerR0 + (lowerR1 - lowerR0) * skinStartT,
     state.x,
     state.y,
     lowerR1,
@@ -569,9 +589,9 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
 
   const worldSleeve =
     sleeveCoverage === 'long'
-      ? buildSleevePortion(worldElbow.x, worldElbow.y, lowerR0, state.x, state.y, lowerR1, -0.04, 0.88, 2.5)
+      ? buildSleevePortion(worldElbow.x, worldElbow.y, lowerR0, state.x, state.y, lowerR1, -0.04, 0.88, 2.7)
       : sleeveCoverage === 'off-shoulder'
-        ? buildSleevePortion(worldElbow.x, worldElbow.y, lowerR0, state.x, state.y, lowerR1, -0.02, 0.40, 2.3)
+        ? buildSleevePortion(worldElbow.x, worldElbow.y, lowerR0, state.x, state.y, lowerR1, -0.04, 0.40, 2.5)
         : null;
 
   const hasInnerShirtCuff = clothingStyle === 'blazer' || clothingStyle === 'suit-tie';
@@ -619,7 +639,7 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
         <path d={worldForearmPath} fill={skinColor} stroke={rimOutline} strokeWidth="0.65" />
         <path d={worldForearmPath} fill={`url(#${forearmGradId})`} />
         {/* Seamless elbow skin joint cap bridging upper arm & forearm with zero gap or crease seam */}
-        {sleeveCoverage !== 'long' && (
+        {!hasElbowSleeve && (
           <>
             <circle
               cx={worldElbow.x.toFixed(2)}
@@ -679,19 +699,19 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
               />
             )}
             <path d={worldSleeve.path} fill={`url(#${uid}-shirtShade)`} opacity="0.72" />
-            {sleeveCoverage === 'long' && (
+            {hasElbowSleeve && (
               <>
                 <circle
                   cx={worldElbow.x.toFixed(2)}
                   cy={worldElbow.y.toFixed(2)}
-                  r={(lowerR0 + 2.6).toFixed(2)}
+                  r={elbowSleeveR.toFixed(2)}
                   fill={shirtColor}
                 />
                 {effectivePatternUrl && (
                   <circle
                     cx={worldElbow.x.toFixed(2)}
                     cy={worldElbow.y.toFixed(2)}
-                    r={(lowerR0 + 2.6).toFixed(2)}
+                    r={elbowSleeveR.toFixed(2)}
                     fill={effectivePatternUrl}
                     opacity={clothingStyle === 'dark-goth-dress' ? '0.68' : '0.86'}
                   />
@@ -699,7 +719,7 @@ const SingleHandSvg: React.FC<SingleHandSvgProps> = ({
                 <circle
                   cx={worldElbow.x.toFixed(2)}
                   cy={worldElbow.y.toFixed(2)}
-                  r={(lowerR0 + 2.6).toFixed(2)}
+                  r={elbowSleeveR.toFixed(2)}
                   fill={`url(#${uid}-shirtShade)`}
                   opacity="0.72"
                 />

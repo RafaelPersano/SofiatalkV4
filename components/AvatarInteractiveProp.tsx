@@ -1025,16 +1025,94 @@ const AvatarInteractiveProp: React.FC<AvatarInteractivePropProps> = ({
           </g>
         )}
 
+        {/* 6. REPÓRTER & REPÓRTER AMÉRICA: Studio Broadcast Handheld Press Microphone with Channel Flag */}
+        {(modality === 'reporter' || modality === 'reporter-america') && (
+          <g transform="rotate(-14)">
+            {/* Microphone grip handle */}
+            <rect x="-5" y="4" width="10" height="30" rx="4" fill="#1E293B" stroke="#64748B" strokeWidth="1.2" />
+            <rect x="-3.2" y="10" width="2.2" height="18" rx="1" fill="#475569" opacity="0.65" />
+            {/* Broadcast square flag cube */}
+            <rect
+              x="-17"
+              y="-12"
+              width="34"
+              height="20"
+              rx="4"
+              fill="#0F172A"
+              stroke={modality === 'reporter-america' ? '#F59E0B' : '#38BDF8'}
+              strokeWidth="1.6"
+            />
+            <rect
+              x="-15"
+              y="-10"
+              width="30"
+              height="5"
+              rx="1.5"
+              fill={modality === 'reporter-america' ? '#DC2626' : '#0284C7'}
+            />
+            <text
+              x="0"
+              y="4.5"
+              textAnchor="middle"
+              fontSize="7.4"
+              fontWeight="800"
+              letterSpacing="0.8"
+              fill="#F8FAFC"
+              style={{ fontFamily: 'Orbitron, system-ui, sans-serif' }}
+            >
+              {modality === 'reporter-america' ? 'USA' : 'NEWS'}
+            </text>
+            {/* Metallic windscreen capsule head */}
+            <circle cx="0" cy="-24" r="12.5" fill="#334155" stroke="#CBD5E1" strokeWidth="1.4" />
+            <path d="M -11,-24 L 11,-24 M -9,-29 L 9,-29 M -9,-19 L 9,-19" stroke="#94A3B8" strokeWidth="1.1" opacity="0.7" />
+            <ellipse cx="-4" cy="-28" rx="3.8" ry="2.2" transform="rotate(-22 -4 -28)" fill="rgba(255,255,255,0.34)" />
+            {/* Sound wave arc when speaking */}
+            {isSpeaking && (
+              <g stroke="#38BDF8" strokeWidth="1.4" fill="none" strokeLinecap="round">
+                <path d="M 16,-30 A 10,10 0 0,1 16,-18">
+                  <animate attributeName="opacity" values="0.2;0.95;0.2" dur="0.9s" repeatCount="indefinite" />
+                </path>
+                <path d="M 21,-33 A 14,14 0 0,1 21,-15">
+                  <animate attributeName="opacity" values="0.85;0.15;0.85" dur="0.9s" repeatCount="indefinite" />
+                </path>
+              </g>
+            )}
+          </g>
+        )}
+
+        {/* 7. COMENTARISTA ESPORTIVO: Tactical Pitch Clipboard & Live Match Board */}
+        {modality === 'sports-commentator' && (
+          <g>
+            {/* Clipboard frame */}
+            <rect x="-30" y="-24" width="60" height="48" rx="6" fill="#0F172A" stroke="#10B981" strokeWidth="1.6" />
+            {/* Metallic clip at top */}
+            <rect x="-11" y="-28" width="22" height="7" rx="2.5" fill="#94A3B8" stroke="#334155" strokeWidth="0.9" />
+            {/* Pitch green surface */}
+            <rect x="-25" y="-18" width="50" height="36" rx="3" fill="#065F46" stroke="#34D399" strokeWidth="0.9" />
+            {/* Field markings */}
+            <line x1="0" y1="-18" x2="0" y2="18" stroke="rgba(236,253,245,0.72)" strokeWidth="1" />
+            <circle cx="0" cy="0" r="6.5" fill="none" stroke="rgba(236,253,245,0.72)" strokeWidth="1" />
+            <rect x="-25" y="-9" width="8" height="18" fill="none" stroke="rgba(236,253,245,0.68)" strokeWidth="0.9" />
+            <rect x="17" y="-9" width="8" height="18" fill="none" stroke="rgba(236,253,245,0.68)" strokeWidth="0.9" />
+            {/* Tactical player tokens & play arrow */}
+            <circle cx="-13" cy="-8" r="2.4" fill="#FACC15" />
+            <circle cx="-11" cy="7" r="2.4" fill="#FACC15" />
+            <circle cx="11" cy="-6" r="2.4" fill="#F87171" />
+            <circle cx="13" cy="8" r="2.4" fill="#F87171" />
+            <path d="M -9,-7 Q 0,-12 9,-6" fill="none" stroke="#FEF08A" strokeWidth="1.3" strokeDasharray="2.5 1.8" />
+          </g>
+        )}
+
         {/* Clean high-contrast caption label positioned cleanly below prop & real hand without obstructing fingers */}
         <g transform={`translate(2 ${modality === 'food-pizza' ? 56 : modality === 'food-burger' ? 46 : isFoodProp ? 48 : 40}) scale(${isFoodProp ? '0.74' : '1'})`}>
-          <rect x="-46" y="-9.5" width="92" height="17" rx="8.5" fill="rgba(15,23,42,0.92)" stroke={isFoodProp ? 'rgba(251,191,36,0.68)' : 'rgba(56,189,248,0.48)'} strokeWidth="1" />
+          <rect x="-46" y="-9.5" width="92" height="17" rx="8.5" fill="rgba(15,23,42,0.92)" stroke={isFoodProp ? 'rgba(251,191,36,0.68)' : modality === 'sports-commentator' ? 'rgba(16,185,129,0.62)' : 'rgba(56,189,248,0.48)'} strokeWidth="1" />
           <text
             x="0"
             y="2.5"
             textAnchor="middle"
             fontSize="7.6"
             fontWeight="800"
-            fill={isFoodProp ? '#FEF3C7' : '#E0F2FE'}
+            fill={isFoodProp ? '#FEF3C7' : modality === 'sports-commentator' ? '#D1FAE5' : '#E0F2FE'}
             style={{ fontFamily: 'system-ui, sans-serif' }}
           >
             {(businessName || (
@@ -1046,7 +1124,13 @@ const AvatarInteractiveProp: React.FC<AvatarInteractivePropProps> = ({
                     ? 'Doces Gourmet'
                     : modality === 'property-maintenance'
                       ? 'Reforma & Manut.'
-                      : 'Treinamento'
+                      : modality === 'reporter-america'
+                        ? 'América EUA'
+                        : modality === 'reporter'
+                          ? 'Jornal Ao Vivo'
+                          : modality === 'sports-commentator'
+                            ? 'Arena Esporte'
+                            : 'Treinamento'
             )).slice(0, 16)}
           </text>
         </g>

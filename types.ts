@@ -1,22 +1,24 @@
-export enum AgentStatus {
-  IDLE = 'IDLE',
-  CONNECTING = 'CONNECTING',
-  PREPARING = 'PREPARING',
-  LISTENING = 'LISTENING',
-  THINKING = 'THINKING',
-  SPEAKING = 'SPEAKING',
-  ERROR = 'ERROR',
-}
+export const AgentStatus = {
+  IDLE: 'IDLE',
+  CONNECTING: 'CONNECTING',
+  PREPARING: 'PREPARING',
+  LISTENING: 'LISTENING',
+  THINKING: 'THINKING',
+  SPEAKING: 'SPEAKING',
+  ERROR: 'ERROR',
+} as const;
+export type AgentStatus = (typeof AgentStatus)[keyof typeof AgentStatus];
 
-export enum Sentiment {
-  NEUTRAL = 'NEUTRAL',
-  HAPPY = 'HAPPY',
-  SURPRISED = 'SURPRISED',
-  DOUBTFUL = 'DOUBTFUL',
-  ANGRY = 'ANGRY',
-  SAD = 'SAD',
-  FEARFUL = 'FEARFUL',
-}
+export const Sentiment = {
+  NEUTRAL: 'NEUTRAL',
+  HAPPY: 'HAPPY',
+  SURPRISED: 'SURPRISED',
+  DOUBTFUL: 'DOUBTFUL',
+  ANGRY: 'ANGRY',
+  SAD: 'SAD',
+  FEARFUL: 'FEARFUL',
+} as const;
+export type Sentiment = (typeof Sentiment)[keyof typeof Sentiment];
 
 export interface TranscriptMessage {
   speaker: 'user' | 'model';
@@ -254,6 +256,8 @@ export interface AvatarConfig {
   bustSize?: number;
   /** Horizontal separation between breasts (female): -0.3 (closer) to 1.0 (separated) */
   bustSeparation?: number;
+  /** Physical height scale factor: 0.84 (baixo) .. 1.15 (muito alto). Defaults: 1.05 male, 0.95 female */
+  avatarHeight?: number;
   /** Shoulder width adjustment: -0.4 to 1.0 */
   shoulderWidth?: number;
   /** Biceps & forearm muscularity boost: 0 (natural) to 1.4 (muito musculoso) */
@@ -328,6 +332,8 @@ export interface AvatarConfig {
   emotionalTone?: number;
   /** High-level personality trait shaping body mannerisms, knee/foot motion, hip turns & gesticulation */
   personalityMode?: PersonalityMode;
+  /** Optional custom personality traits / debate bio (e.g. "Produtor cultural da Vila Buarque") */
+  personalityNote?: string;
   /** Context-triggered personality mini-dance intensity & frequency (0 = off .. 1 = max) */
   danceIntensity?: number;
   skinTexture?: SkinTexture;
@@ -347,10 +353,177 @@ export interface AvatarConfig {
   companyLogoPlacement?: CompanyLogoPlacement;
   /** Scale multiplier for the clothing logo (0.6..1.5, default 1) */
   companyLogoSize?: number;
+  /** Scene framing mode: standing full-body, seated in a studio chair, or two-avatar Talk Show */
+  sceneMode?: AvatarSceneMode;
+  /** Chair style when seated-chair or talk-show is active */
+  chairStyle?: ChairStyle;
+  /** Daily news beat when reporter modality is active */
+  newsCategory?: NewsCategory;
+  /** Optional custom headline/topic for reporter or sports-commentator broadcast */
+  newsCustomTopic?: string;
+  /** Dual-avatar face-to-face Talk Show configuration */
+  talkShowConfig?: TalkShowConfig;
+  /** Whether to dynamically pull and show real news images for the current broadcast/reporter topic */
+  newsImagesEnabled?: boolean;
+  /** Selected Brazilian region/neighborhood persona for regional slang, cadence, and local references */
+  regionId?: BrazilRegionId;
+  /** Broadcast / reporter spoken language: Portuguese (Brazil) or English (regional expressions) */
+  speechLanguage?: BroadcastSpeechLanguage;
+  /** Whether to weave current viral/trending Brazilian expressions into broadcasts & live speech */
+  useTrendingExpressions?: boolean;
+}
+
+export type BroadcastSpeechLanguage = 'pt-BR' | 'en-US';
+
+export type BrazilRegionId =
+  | 'brasil-neutro'
+  | 'sp-paulista'
+  | 'sp-faria-lima'
+  | 'sp-jardins'
+  | 'sp-moema'
+  | 'sp-vila-buarque'
+  | 'rj-carioca'
+  | 'rj-barra'
+  | 'rj-leblon'
+  | 'mg-bh'
+  | 'ba-salvador'
+  | 'pe-recife'
+  | 'rs-poa'
+  | 'pr-curitiba'
+  | 'us-america'
+  | 'us-miami'
+  | 'us-nyc'
+  | 'us-nj'
+  | 'us-vegas'
+  | 'us-texas'
+  | 'us-california'
+  | 'us-chicago'
+  | 'us-orlando';
+
+export interface RegionProfile {
+  id: BrazilRegionId;
+  country: 'BR' | 'US';
+  label: string;
+  shortLabel: string;
+  cityState: string;
+  expressions: string[];
+  accentCue: string;
+  englishExpressions?: string[];
+  englishAccentCue?: string;
+  corporateStyle?: boolean;
+  localReferences: string;
+}
+
+export interface TrendingExpression {
+  phrase: string;
+  meaning: string;
+  tag?: string;
+}
+
+export type AvatarSceneMode = 'standing' | 'seated-chair' | 'talk-show';
+
+export type ChairStyle = 'studio' | 'executive' | 'news-desk';
+
+export type NewsCategory = 'tecnologia' | 'economia' | 'atualidades' | 'esportes';
+
+export type SocialTrendPlatform = 'all' | 'instagram' | 'x';
+
+export interface TalkShowTopicPreset {
+  label: string;
+  category?: string;
+  topic: string;
+  hostTopic: string;
+  guestTopic: string;
+  isDaily?: boolean;
+  platform?: 'instagram' | 'x' | 'both' | 'web';
+  hashtag?: string;
+  buzzNote?: string;
+  sourceUrl?: string;
+}
+
+export interface TalkShowConfig {
+  topic: string;
+  hostName: string;
+  hostTopic: string;
+  guestName: string;
+  guestTopic: string;
+  guestGender: 'male' | 'female';
+  guestVoice: Voice;
+  guestSkinColor: string;
+  guestHairColor: string;
+  guestHairStyle: HairStyle;
+  guestShirtColor: string;
+  guestClothingStyle: ClothingStyle;
+  /** Complete independent appearance + personality configuration for Avatar 2 (Direita / Convidado) */
+  guestAvatarConfig?: AvatarConfig;
+  /** Personality overrides synced for Talk Show AI dialogue generation */
+  hostPersonality?: PersonalityMode;
+  hostPersonalityNote?: string;
+  guestPersonality?: PersonalityMode;
+  guestPersonalityNote?: string;
+  /** 0 (cordial/diplomático) to 100 (polêmica alta/deboche ácido) */
+  polemicLevel?: number;
+  /** 0 (previsível/linear) to 100 (imprevisível/brincadeiras/quebras de ritmo) */
+  unpredictabilityLevel?: number;
+  /** 0 (troca leve) to 100 (intensidade máxima de argumentos tentando convencer o outro) */
+  persuasionLevel?: number;
+  /** 0 (clássico/convencional) to 100 (originalidade máxima, fora do clichê e sem assuntos maçantes) */
+  originalityLevel?: number;
+  /** Total presenter speeches per news topic before auto-rotating (default 8 = 4 falas de cada) */
+  turnsPerTopic?: number;
+  /** Whether Talk Show avatars sit in studio chairs or debate standing up */
+  posture?: 'seated' | 'standing';
+  /** Enable automatic TV multi-camera cuts (wide, close-ups, reaction shots, detail punch-ins) */
+  directorCamerasEnabled?: boolean;
+  /** Automatically rotate to the next topic in the queue every few turns */
+  autoRotateTopics?: boolean;
+  /** Studio backdrop lighting mood */
+  studioTheme?: 'late-night' | 'podcast-warm' | 'arena-blue';
+  /** Dynamically pull and display real images matching the active Talk Show topic */
+  newsImagesEnabled?: boolean;
+  /** Regional Brazilian accent, neighborhood slang & local vibe for the Talk Show */
+  regionId?: BrazilRegionId;
+  /** Talk Show spoken language: Portuguese (Brazil) or English (regional expressions) */
+  speechLanguage?: BroadcastSpeechLanguage;
+  /** Actively weave current viral Brazilian trends & slang into the Talk Show banter */
+  useTrendingExpressions?: boolean;
+}
+
+export interface NewsImageItem {
+  url: string;
+  displayUrl: string;
+  title: string;
+  source: string;
+}
+
+export interface TalkShowTurn {
+  id: string;
+  speaker: 'host' | 'guest' | 'user';
+  speakerName: string;
+  text: string;
+  sentiment?: Sentiment;
+  summaryPoint?: string;
+  voiceStyle?: string;
+  rhythmCue?: 'fast' | 'normal' | 'dramatic';
+  reactionCue?: 'laugh' | 'shock' | 'skeptic' | 'nod';
+  timestamp: number;
+}
+
+export interface BroadcastReport {
+  headline: string;
+  subheadline: string;
+  category: string;
+  script: string;
+  sentiment: Sentiment;
+  sources: StudySource[];
+  generatedAt: number;
 }
 
 export type AvatarModality =
   | 'general'
+  | 'reporter'
+  | 'reporter-america'
+  | 'sports-commentator'
   | 'tech-training'
   | 'property-maintenance'
   | 'food-pizza'

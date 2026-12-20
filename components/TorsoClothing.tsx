@@ -994,12 +994,12 @@ export function getRestWristAnchor(
     : 150 + (m.waistHalfW + hipPadX) * cEff + s * 13 + rp.hipShift * 0.45;
   const hipTargetY = m.waistY + (isMale ? 15 : 8);
 
-  // Outer thigh periphery ("periferia da coxa") resting anchor tracking pelvis shift & torso yaw — cleanly outside the groin
-  const thighOffset = m.hipHalfW * (isMale ? 0.96 : 0.92);
+  // Outer lateral thigh periphery ("periferia, lateral da região da coxa") resting anchor tracking pelvis shift & torso yaw
+  const thighOffset = m.hipHalfW * (isMale ? 1.07 : 1.04);
   const thighTargetX = isLeft
     ? cxPelvis - thighOffset * cEff
     : cxPelvis + thighOffset * cEff;
-  const thighTargetY = m.waistY + (isMale ? 90 : 94);
+  const thighTargetY = m.waistY + (isMale ? 92 : 95);
 
   // Outfit-aware natural pocket mouth entry (hoodie kangaroo pouch vs dress side-seam vs trouser/jeans front pocket)
   const isHoodiePocket = clothingStyle === 'hoodie';
@@ -1121,7 +1121,7 @@ export function computeArmIK(
   const hipEx = sx + sign * (isMale ? 44 : 36);
   const hipEy = sy + (isMale ? 96 : 88);
 
-  const thighEx = sx + sign * (isMale ? 24 : 18);
+  const thighEx = sx + sign * (isMale ? 28 : 22);
   const thighEy = sy + (isMale ? 104 : 100);
 
   const isHoodiePocket = clothingStyle === 'hoodie';
@@ -2155,23 +2155,34 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
             upperCurve
           )
         : buildTaperedLimbPath(arm.sx, arm.sy, upperR0, arm.ex, arm.ey, upperR1, upperCurve);
-    const restForearmSkinPath = buildTaperedLimbPath(arm.ex, arm.ey, lowerR0, arm.wx, arm.wy, lowerR1, forearmCurve);
+    const hasElbowSleeve = sleeveCoverage === 'long' || sleeveCoverage === 'off-shoulder';
+    const forearmSkinStartT = sleeveCoverage === 'long' ? 0.52 : 0;
+    const restForearmSkinPath = buildTaperedLimbPath(
+      lerp(arm.ex, arm.wx, forearmSkinStartT),
+      lerp(arm.ey, arm.wy, forearmSkinStartT),
+      lerp(lowerR0, lowerR1, forearmSkinStartT),
+      arm.wx,
+      arm.wy,
+      lowerR1,
+      forearmCurve
+    );
 
     const sleevePad = isMale ? 2.5 : 2.1;
+    const elbowSleeveR = Math.max(upperR1, lowerR0) + sleevePad + 0.55;
     const upperSleeve =
       sleeveCoverage === 'short'
         ? buildSleevePortion(arm.sx, arm.sy, upperR0, arm.ex, arm.ey, upperR1, 0, isMale ? 0.56 : 0.46, sleevePad)
         : sleeveCoverage === 'off-shoulder'
-          ? buildSleevePortion(arm.sx, arm.sy, upperR0, arm.ex, arm.ey, upperR1, 0.18, 0.94, sleevePad + 0.3)
+          ? buildSleevePortion(arm.sx, arm.sy, upperR0, arm.ex, arm.ey, upperR1, 0.18, 1.02, sleevePad + 0.35)
           : sleeveCoverage === 'long'
-            ? buildSleevePortion(arm.sx, arm.sy, upperR0, arm.ex, arm.ey, upperR1, 0, 1.02, sleevePad + 0.2)
+            ? buildSleevePortion(arm.sx, arm.sy, upperR0, arm.ex, arm.ey, upperR1, 0, 1.03, sleevePad + 0.35)
             : null;
 
     const restForearmSleeve =
       sleeveCoverage === 'long'
-        ? buildSleevePortion(arm.ex, arm.ey, lowerR0, arm.wx, arm.wy, lowerR1, -0.02, 0.92, sleevePad)
+        ? buildSleevePortion(arm.ex, arm.ey, lowerR0, arm.wx, arm.wy, lowerR1, -0.04, 0.92, sleevePad + 0.25)
         : sleeveCoverage === 'off-shoulder'
-          ? buildSleevePortion(arm.ex, arm.ey, lowerR0, arm.wx, arm.wy, lowerR1, -0.02, 0.42, sleevePad)
+          ? buildSleevePortion(arm.ex, arm.ey, lowerR0, arm.wx, arm.wy, lowerR1, -0.04, 0.42, sleevePad + 0.25)
           : null;
 
     const armGradId = `${uid}-armSkinShade-${side}`;
@@ -2285,20 +2296,20 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
                   />
                 )}
                 <path d={upperSleeve.path} fill={`url(#${sleeveGradId})`} />
-                {/* Rounded elbow sleeve joint cap for long sleeves so bending elbows never tear or show a V-gap */}
-                {sleeveCoverage === 'long' && (
+                {/* Seamless rounded elbow sleeve joint cap for long & off-shoulder sleeves so bending elbows never show bare skin */}
+                {hasElbowSleeve && (
                   <>
                     <circle
                       cx={arm.ex.toFixed(2)}
                       cy={arm.ey.toFixed(2)}
-                      r={(Math.max(upperR1, lowerR0) + sleevePad + 0.3).toFixed(2)}
+                      r={elbowSleeveR.toFixed(2)}
                       fill={shirtColor}
                     />
                     {effectivePatternUrl && (
                       <circle
                         cx={arm.ex.toFixed(2)}
                         cy={arm.ey.toFixed(2)}
-                        r={(Math.max(upperR1, lowerR0) + sleevePad + 0.3).toFixed(2)}
+                        r={elbowSleeveR.toFixed(2)}
                         fill={effectivePatternUrl}
                         opacity={clothingStyle === 'dark-goth-dress' ? '0.68' : '0.88'}
                       />
@@ -2306,12 +2317,12 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
                     <circle
                       cx={arm.ex.toFixed(2)}
                       cy={arm.ey.toFixed(2)}
-                      r={(Math.max(upperR1, lowerR0) + sleevePad + 0.3).toFixed(2)}
+                      r={elbowSleeveR.toFixed(2)}
                       fill={`url(#${sleeveGradId})`}
                     />
                   </>
                 )}
-                {sleeveCoverage !== 'long' && (
+                {!hasElbowSleeve && (
                   <>
                     <path d={upperSleeve.hemPath} stroke="rgba(0,0,0,0.22)" strokeWidth="1.5" strokeLinecap="round" fill="none" />
                     <path d={upperSleeve.hemPath} stroke="rgba(255,255,255,0.14)" strokeWidth="0.9" strokeLinecap="round" fill="none" transform="translate(0,-1.3)" />
@@ -2337,62 +2348,65 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
             )}
             <path d={restForearmSkinPath} fill={skinColor} stroke={armOutline} strokeWidth="0.6" />
             <path d={restForearmSkinPath} fill={`url(#${armGradId})`} />
-            <ellipse
-              cx={(arm.ex + (isLeft ? 2.5 : -2.5)).toFixed(2)}
-              cy={arm.ey.toFixed(2)}
-              rx={isMale ? '6.5' : '4.8'}
-              ry={isMale ? '3.2' : '2.4'}
-              fill={`rgba(56, 22, 12, ${(0.11 * shadeMult).toFixed(3)})`}
-            />
+            {/* Bare-skin elbow inner fold shadow (only when elbow is uncovered so it never bleeds over long sleeves) */}
+            {!hasElbowSleeve && (
+              <ellipse
+                cx={(arm.ex + (isLeft ? 2.5 : -2.5)).toFixed(2)}
+                cy={arm.ey.toFixed(2)}
+                rx={isMale ? '6.5' : '4.8'}
+                ry={isMale ? '3.2' : '2.4'}
+                fill={`rgba(56, 22, 12, ${(0.11 * shadeMult).toFixed(3)})`}
+              />
+            )}
 
-            {/* Anatomically sculpted hand on waist: DORSO DA MÃO facing forward, 4 larger well-defined proportional fingers resting cleanly along the waist, thumb hidden behind ("dedão escondido") */}
+            {/* Anatomically sculpted hand on waist: DORSO DA MÃO facing forward, 4 full-length proportional defined fingers resting cleanly along the waist, thumb hidden behind ("dedão escondido") */}
             {activeRestHand === 'hip' && (() => {
-              const hs = (isMale ? 1.26 : 1.06) * depthScale;
+              const hs = (isMale ? 1.34 : 1.16) * depthScale;
               const mirrorX = isLeft ? -1 : 1;
               const hipEase = smoothStep01((wHip - 0.36) / 0.64);
-              const dx = (isLeft ? (isMale ? 3.2 : 3.4) : (isMale ? -3.2 : -3.4)) * lerp(0.55, 1, hipEase);
+              const dx = (isLeft ? (isMale ? 2.4 : 2.6) : (isMale ? -2.4 : -2.6)) * lerp(0.55, 1, hipEase);
               const targetHipRot = isLeft ? (isMale ? 4 : 6) : (isMale ? -4 : -6);
               const rot = lerp(clamp(restForearmDownDeg * 0.25, -12, 12), targetHipRot, hipEase);
               const hipCrease = `rgba(58, 22, 12, ${clamp(0.38 * shadeMult, 0.20, 0.50).toFixed(3)})`;
               const hipSoftCrease = `rgba(72, 30, 18, ${clamp(0.25 * shadeMult, 0.14, 0.36).toFixed(3)})`;
               const hipUnderShade = `rgba(54, 20, 10, ${clamp(0.22 * shadeMult, 0.12, 0.32).toFixed(3)})`;
               const hipTendonHl = `rgba(255, 250, 244, ${clamp(0.29 * shadeMult, 0.16, 0.38).toFixed(3)})`;
-              const hipNailFill = 'rgba(255, 246, 240, 0.52)';
-              const hipNailRim = 'rgba(84, 38, 26, 0.28)';
+              const hipNailFill = 'rgba(255, 246, 240, 0.54)';
+              const hipNailRim = 'rgba(84, 38, 26, 0.30)';
 
               // In local coords (right hand mirrorX = +1):
               //   +X = outer wrist side (from elbow), -X = inward onto the waist ("cintura"), +Y = downward
               //   Thumb wraps behind the waist completely hidden ("dedão escondido") — ZERO front thumb rendered
-              //   Sleeker metacarpal dorsum (~15.6 units) paired with full-length proportional fingers (~14–19 units)
+              //   Balanced metacarpal dorsum (~16.6u) paired with full-length proportional fingers (~17–23u) matching the avatar's hand scale
               const hDorsumPalm =
-                'M 6.0,-4.8 ' +
-                'C 7.2,-1.0, 7.2,3.6, 5.4,7.2 ' +
-                'C 2.8,10.8, -2.0,12.2, -6.4,11.0 ' +
-                'C -9.2,10.2, -10.4,6.4, -10.2,1.2 ' +
-                'C -10.0,-3.4, -7.8,-6.4, -3.0,-6.6 ' +
-                'C 1.0,-6.8, 4.2,-6.0, 6.0,-4.8 Z';
+                'M 6.4,-5.0 ' +
+                'C 7.6,-1.0, 7.6,3.8, 5.6,7.6 ' +
+                'C 3.0,11.4, -2.0,13.0, -6.8,11.6 ' +
+                'C -9.6,10.8, -10.8,6.8, -10.4,1.2 ' +
+                'C -10.2,-3.8, -8.0,-6.8, -3.0,-7.0 ' +
+                'C 1.2,-7.2, 4.4,-6.2, 6.4,-5.0 Z';
 
-              // 4 longer, gracefully tapered, clearly separated fingers with authentic proximal -> PIP -> distal phalanx contour
+              // 4 larger, clearly separated, anatomically proportional fingers cascading naturally along the waist contour
               const hIndex =
-                'M -8.4,-4.6 ' +
-                'C -14.2,-3.8, -20.2,-2.2, -24.4,-0.4 ' +
-                'C -26.0,0.3, -25.8,2.6, -23.8,2.9 ' +
-                'C -19.2,3.2, -13.6,1.4, -8.4,-0.8 Z';
+                'M -8.4,-5.2 ' +
+                'C -15.4,-4.4, -22.8,-2.6, -27.8,-0.6 ' +
+                'C -29.6,0.2, -29.2,2.9, -27.0,3.2 ' +
+                'C -21.4,3.4, -14.4,1.6, -8.4,-0.8 Z';
               const hMiddle =
-                'M -9.6,-0.6 ' +
-                'C -16.0,0.6, -22.6,2.8, -27.2,5.0 ' +
-                'C -28.8,5.8, -28.2,8.2, -26.0,8.2 ' +
-                'C -21.0,8.0, -14.8,5.6, -9.2,3.4 Z';
+                'M -9.8,-0.8 ' +
+                'C -17.4,0.6, -25.4,3.0, -30.8,5.6 ' +
+                'C -32.6,6.5, -31.8,9.2, -29.4,9.1 ' +
+                'C -23.4,8.8, -15.8,6.0, -9.4,3.6 Z';
               const hRing =
-                'M -8.8,3.6 ' +
-                'C -14.8,5.0, -20.6,7.2, -24.6,9.4 ' +
-                'C -26.0,10.2, -25.4,12.4, -23.4,12.2 ' +
-                'C -18.8,11.6, -13.4,9.2, -8.2,7.2 Z';
+                'M -9.0,3.8 ' +
+                'C -16.0,5.4, -23.2,8.0, -28.0,10.4 ' +
+                'C -29.6,11.3, -28.8,13.8, -26.6,13.6 ' +
+                'C -21.0,12.8, -14.4,10.0, -8.4,7.8 Z';
               const hPinky =
-                'M -6.8,7.6 ' +
-                'C -11.6,9.0, -16.2,11.0, -19.2,12.8 ' +
-                'C -20.4,13.6, -19.6,15.6, -17.8,15.3 ' +
-                'C -14.0,14.4, -10.0,12.4, -5.8,10.6 Z';
+                'M -7.0,8.2 ' +
+                'C -12.6,9.8, -18.2,12.2, -21.8,14.2 ' +
+                'C -23.2,15.1, -22.2,17.4, -20.2,17.0 ' +
+                'C -15.6,15.8, -10.6,13.4, -6.0,11.4 Z';
 
               return (
                 <g>
@@ -2403,7 +2417,7 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
                     transform={`translate(${(arm.wx + dx).toFixed(1)} ${(arm.wy + 1.8).toFixed(1)}) rotate(${rot.toFixed(2)}) scale(${(hs * mirrorX).toFixed(3)} ${hs.toFixed(3)})`}
                   >
                     {/* Soft contact shadow cast onto waist/hip fabric beneath dorsal hand & 4 fingers */}
-                    <g transform={`translate(${(-worldLight.x * 1.8 * mirrorX).toFixed(1)}, 2.9)`} opacity="0.26">
+                    <g transform={`translate(${(-worldLight.x * 1.8 * mirrorX).toFixed(1)}, 3.0)`} opacity="0.26">
                       <path d={hDorsumPalm} fill="#160704" />
                       <path d={hIndex} fill="#160704" />
                       <path d={hMiddle} fill="#160704" />
@@ -2419,9 +2433,9 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
                     ))}
                     {/* Subtle cylindrical lower-edge contour shading on each of the 4 fingers for crisp 3D definition */}
                     <path
-                      d="M -10.2,-0.2 Q -17.2,1.6 -23.6,2.4 M -10.8,3.6 Q -18.4,6.0 -25.8,7.6 M -9.8,7.4 Q -16.6,9.8 -23.2,11.6 M -7.4,10.6 Q -12.6,12.8 -17.6,14.6"
+                      d="M -10.4,-0.2 Q -18.8,1.8 -26.8,2.7 M -11.0,3.8 Q -20.4,6.6 -29.2,8.5 M -10.0,8.0 Q -18.4,10.8 -26.4,12.9 M -7.6,11.4 Q -13.8,14.0 -20.0,16.2"
                       stroke={hipUnderShade}
-                      strokeWidth="0.95"
+                      strokeWidth="0.98"
                       strokeLinecap="round"
                       fill="none"
                     />
@@ -2429,9 +2443,9 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
                     <path d={hDorsumPalm} fill={skinColor} stroke={armOutline} strokeWidth="0.66" strokeLinejoin="round" />
                     <path d={hDorsumPalm} fill={`url(#${armGradId})`} opacity="0.66" />
                     {/* Dorsal metacarpal specular dome & 3 delicate extensor tendon ridges */}
-                    <ellipse cx="-1.2" cy="1.4" rx="5.4" ry="3.6" transform="rotate(-10 -1.2 1.4)" fill="rgba(255,250,244,0.20)" />
+                    <ellipse cx="-1.2" cy="1.4" rx="5.6" ry="3.8" transform="rotate(-10 -1.2 1.4)" fill="rgba(255,250,244,0.20)" />
                     <path
-                      d="M 2.6,-3.2 Q -2.6,-3.4 -8.0,-2.8 M 3.0,0.2 Q -2.6,0.4 -8.8,1.0 M 2.2,3.8 Q -2.4,4.4 -7.8,5.2"
+                      d="M 2.8,-3.4 Q -2.6,-3.6 -8.2,-3.0 M 3.2,0.2 Q -2.6,0.4 -9.0,1.2 M 2.4,4.0 Q -2.4,4.6 -8.0,5.6"
                       stroke={hipTendonHl}
                       strokeWidth="1.05"
                       strokeLinecap="round"
@@ -2439,55 +2453,55 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
                     />
                     {/* Subtle dorsal inter-tendon valley shading */}
                     <path
-                      d="M 1.0,-1.4 Q -3.4,-1.4 -8.2,-0.8 M 1.0,2.2 Q -3.2,2.4 -8.0,3.2"
+                      d="M 1.0,-1.5 Q -3.4,-1.5 -8.4,-0.8 M 1.0,2.4 Q -3.2,2.6 -8.2,3.4"
                       stroke={hipSoftCrease}
                       strokeWidth="0.76"
                       strokeLinecap="round"
                       fill="none"
                     />
                     {/* Sculpted MCP dorsal knuckle mounds where the 4 fingers begin */}
-                    <ellipse cx="-8.4" cy="-2.8" rx="1.55" ry="1.10" fill={hipTendonHl} />
-                    <ellipse cx="-9.4" cy="1.2" rx="1.65" ry="1.15" fill={hipTendonHl} />
-                    <ellipse cx="-8.6" cy="5.2" rx="1.50" ry="1.05" fill={hipTendonHl} />
-                    <ellipse cx="-6.6" cy="8.6" rx="1.25" ry="0.90" fill={hipTendonHl} />
+                    <ellipse cx="-8.6" cy="-3.0" rx="1.62" ry="1.15" fill={hipTendonHl} />
+                    <ellipse cx="-9.6" cy="1.2" rx="1.72" ry="1.20" fill={hipTendonHl} />
+                    <ellipse cx="-8.8" cy="5.6" rx="1.56" ry="1.10" fill={hipTendonHl} />
+                    <ellipse cx="-6.8" cy="9.2" rx="1.30" ry="0.95" fill={hipTendonHl} />
                     {/* Ulnar wrist styloid catchlight & subtle pronation crease */}
-                    <ellipse cx="4.4" cy="3.4" rx="1.65" ry="1.20" fill={hipTendonHl} opacity="0.85" />
-                    <path d="M 5.2,-4.0 Q 6.2,0.8 4.6,5.8" stroke={hipSoftCrease} strokeWidth="0.68" strokeLinecap="round" fill="none" />
+                    <ellipse cx="4.6" cy="3.6" rx="1.70" ry="1.22" fill={hipTendonHl} opacity="0.85" />
+                    <path d="M 5.4,-4.2 Q 6.4,0.8 4.8,6.0" stroke={hipSoftCrease} strokeWidth="0.68" strokeLinecap="round" fill="none" />
                     {/* Crisp inter-finger web shadows separating the 4 fingers cleanly */}
                     <path
-                      d="M -9.2,-0.6 L -13.6,0.4 M -9.4,3.5 L -14.2,4.8 M -7.8,7.4 L -11.8,8.8"
+                      d="M -9.4,-0.6 L -14.6,0.5 M -9.6,3.8 L -15.4,5.2 M -8.0,8.0 L -12.8,9.6"
                       stroke={hipCrease}
-                      strokeWidth="0.96"
+                      strokeWidth="1.00"
                       strokeLinecap="round"
                     />
                     {/* Articulated PIP (mid-joint) creases on all 4 fingers */}
                     <path
-                      d="M -16.6,-3.0 L -15.8,0.4 M -18.4,1.2 L -17.4,5.0 M -16.8,5.4 L -15.8,9.0 M -13.0,9.4 L -12.0,12.4"
+                      d="M -18.2,-3.4 L -17.4,0.4 M -20.4,1.4 L -19.2,5.6 M -18.4,6.0 L -17.4,10.0 M -14.4,10.4 L -13.2,13.6"
                       stroke={hipSoftCrease}
-                      strokeWidth="0.74"
+                      strokeWidth="0.76"
                       strokeLinecap="round"
                     />
                     {/* Delicate DIP (distal joint) micro-creases near each fingertip */}
                     <path
-                      d="M -21.4,-1.4 L -20.8,1.2 M -23.6,3.4 L -22.8,6.2 M -21.4,7.6 L -20.6,10.2 M -16.6,11.2 L -15.8,13.6"
+                      d="M -24.0,-1.6 L -23.4,1.3 M -26.4,3.8 L -25.6,7.0 M -24.0,8.6 L -23.2,11.4 M -18.4,12.4 L -17.6,15.0"
                       stroke={hipSoftCrease}
-                      strokeWidth="0.54"
+                      strokeWidth="0.56"
                       strokeLinecap="round"
-                      opacity="0.78"
+                      opacity="0.80"
                     />
                     {/* Specular dorsal ridge highlights along all 4 fingers */}
                     <path
-                      d="M -11.4,-3.2 Q -17.2,-2.2 -22.4,-0.4 M -12.6,0.8 Q -19.2,2.4 -24.8,4.8 M -11.6,4.8 Q -17.6,6.8 -22.4,9.2 M -9.0,8.6 Q -13.6,10.4 -17.4,12.4"
+                      d="M -11.8,-3.6 Q -18.8,-2.4 -25.2,-0.5 M -13.0,0.8 Q -21.0,2.8 -28.0,5.4 M -12.0,5.2 Q -19.2,7.6 -25.4,10.2 M -9.4,9.4 Q -14.8,11.4 -19.6,13.8"
                       stroke={hipTendonHl}
-                      strokeWidth="0.88"
+                      strokeWidth="0.92"
                       strokeLinecap="round"
                       fill="none"
                     />
                     {/* Sculpted proportional oval fingernails on all 4 waist-resting fingertips */}
-                    <ellipse cx="-24.1" cy="1.1" rx="1.65" ry="0.92" transform="rotate(-14 -24.1 1.1)" fill={hipNailFill} stroke={hipNailRim} strokeWidth="0.34" opacity={isMale ? '0.62' : '0.94'} />
-                    <ellipse cx="-26.7" cy="6.4" rx="1.78" ry="0.96" transform="rotate(-18 -26.7 6.4)" fill={hipNailFill} stroke={hipNailRim} strokeWidth="0.34" opacity={isMale ? '0.62' : '0.94'} />
-                    <ellipse cx="-24.0" cy="10.6" rx="1.62" ry="0.88" transform="rotate(-20 -24.0 10.6)" fill={hipNailFill} stroke={hipNailRim} strokeWidth="0.32" opacity={isMale ? '0.62' : '0.94'} />
-                    <ellipse cx="-18.4" cy="13.9" rx="1.32" ry="0.74" transform="rotate(-22 -18.4 13.9)" fill={hipNailFill} stroke={hipNailRim} strokeWidth="0.30" opacity={isMale ? '0.58' : '0.90'} />
+                    <ellipse cx="-27.4" cy="1.2" rx="1.85" ry="0.98" transform="rotate(-14 -27.4 1.2)" fill={hipNailFill} stroke={hipNailRim} strokeWidth="0.35" opacity={isMale ? '0.62' : '0.94'} />
+                    <ellipse cx="-30.2" cy="7.2" rx="1.98" ry="1.04" transform="rotate(-18 -30.2 7.2)" fill={hipNailFill} stroke={hipNailRim} strokeWidth="0.35" opacity={isMale ? '0.62' : '0.94'} />
+                    <ellipse cx="-27.2" cy="11.8" rx="1.80" ry="0.94" transform="rotate(-20 -27.2 11.8)" fill={hipNailFill} stroke={hipNailRim} strokeWidth="0.33" opacity={isMale ? '0.62' : '0.94'} />
+                    <ellipse cx="-20.9" cy="15.4" rx="1.46" ry="0.80" transform="rotate(-22 -20.9 15.4)" fill={hipNailFill} stroke={hipNailRim} strokeWidth="0.31" opacity={isMale ? '0.58' : '0.90'} />
                   </g>
                 </g>
               );
@@ -2697,7 +2711,7 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
               // Gentle dorsal wrist turn as the hand descends past navel height before settling on the outer thigh
               const dorsalTurnBoost = (isLeft ? 5.5 : -5.5) * preLandDorsalSweep;
               const handTilt = lerp(incomingAngle, targetThighTilt, thighEase) + dorsalTurnBoost;
-              const handOffsetX = lerp(0, isLeft ? -1.0 : 1.0, thighEase);
+              const handOffsetX = lerp(0, isLeft ? -2.2 : 2.2, thighEase);
               // Slight horizontal foreshortening during the mid-air dorsal turn before settling into full side-cup profile
               const dorsalScaleX = hs * mirrorX * (1 - 0.08 * preLandDorsalSweep);
               const creaseCol = `rgba(64, 26, 15, ${clamp(0.32 * shadeMult, 0.16, 0.44).toFixed(3)})`;
@@ -3282,6 +3296,32 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
 
             {restForearmSleeve && (
               <g>
+                {/* Rounded fabric elbow joint cap bridging upper-arm & forearm sleeve cleanly on any bend angle (zero skin cut at elbow folds!) */}
+                {hasElbowSleeve && (
+                  <>
+                    <circle
+                      cx={arm.ex.toFixed(2)}
+                      cy={arm.ey.toFixed(2)}
+                      r={elbowSleeveR.toFixed(2)}
+                      fill={shirtColor}
+                    />
+                    {effectivePatternUrl && (
+                      <circle
+                        cx={arm.ex.toFixed(2)}
+                        cy={arm.ey.toFixed(2)}
+                        r={elbowSleeveR.toFixed(2)}
+                        fill={effectivePatternUrl}
+                        opacity={clothingStyle === 'dark-goth-dress' ? '0.68' : '0.88'}
+                      />
+                    )}
+                    <circle
+                      cx={arm.ex.toFixed(2)}
+                      cy={arm.ey.toFixed(2)}
+                      r={elbowSleeveR.toFixed(2)}
+                      fill={`url(#${sleeveGradId})`}
+                    />
+                  </>
+                )}
                 <path d={restForearmSleeve.path} fill={shirtColor} />
                 {effectivePatternUrl && (
                   <path
@@ -3291,6 +3331,16 @@ const TorsoClothing: React.FC<TorsoClothingProps> = ({
                   />
                 )}
                 <path d={restForearmSleeve.path} fill={`url(#${sleeveGradId})`} />
+                {/* Subtle tailored fabric fold crease inside the bent elbow */}
+                {hasElbowSleeve && (
+                  <path
+                    d={`M ${(arm.ex + (isLeft ? 3.5 : -3.5)).toFixed(1)},${(arm.ey - 2.2).toFixed(1)} Q ${(arm.ex + (isLeft ? 0.8 : -0.8)).toFixed(1)},${(arm.ey + 0.8).toFixed(1)} ${(arm.ex + (isLeft ? -3.2 : 3.2)).toFixed(1)},${(arm.ey + 1.8).toFixed(1)}`}
+                    stroke="rgba(0,0,0,0.18)"
+                    strokeWidth="1.25"
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                )}
                 {clothingStyle === 'dark-goth-dress' && (
                   <path
                     d={restForearmSleeve.hemPath}

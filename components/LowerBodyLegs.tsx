@@ -29,6 +29,7 @@ export interface LegPoseState {
   leftFootScaleY: number; // perspective foreshortening when stepping forward
   rightFootScaleY: number;
   crossFrontLeg: number;  // 0 = normal, >0.35 = right leg in front, <-0.35 = left leg in front
+  floorY?: number;        // Effective floor contact Y (1028 standing, 894 seated)
 }
 
 export const DEFAULT_LEG_POSE_STATE: LegPoseState = {
@@ -56,18 +57,84 @@ export const DEFAULT_LEG_POSE_STATE: LegPoseState = {
   leftFootScaleY: 1,
   rightFootScaleY: 1,
   crossFrontLeg: 0,
+  floorY: 1028,
 };
 
 export const FLOOR_Y = 1028;
+export const SEATED_FLOOR_Y = 894;
 
 export function getTargetLegPoseState(
   legPose: LegPose | undefined,
   bodyPose: string | undefined,
   hipHalfW: number,
-  isMale = false
+  isMale = false,
+  isSeated = false
 ): LegPoseState {
   const pose = legPose || 'natural';
   const baseHalf = Math.max(28, Math.min(44, hipHalfW * (isMale ? 0.62 : 0.56)));
+
+  if (isSeated) {
+    if (pose === 'crossed-ankle') {
+      return {
+        pelvisShiftX: -2,
+        pelvisTilt: -1.0,
+        hipYawDeg: 8,
+        leftHipOffsetY: -2,
+        rightHipOffsetY: 2,
+        leftKneeX: 150 - baseHalf * 0.54,
+        leftKneeY: 626,
+        rightKneeX: 150 + baseHalf * 0.44,
+        rightKneeY: 618,
+        leftKneeBend: 0.90,
+        rightKneeBend: 0.94,
+        leftAnkleX: 150 + 8,
+        leftAnkleY: 842,
+        rightAnkleX: 150 - 20,
+        rightAnkleY: 826,
+        leftFootTurn: 0.16,
+        rightFootTurn: -0.46,
+        leftHeelLift: 0,
+        rightHeelLift: 0.24,
+        leftToeLift: 0,
+        rightToeLift: 0,
+        leftFootScaleY: 1.08,
+        rightFootScaleY: 1.12,
+        crossFrontLeg: 1,
+        floorY: SEATED_FLOOR_Y,
+      };
+    }
+
+    const spreadMult = isMale ? 1.24 : 0.96;
+    const ankleMult = isMale ? 1.14 : 0.88;
+    return {
+      pelvisShiftX: 0,
+      pelvisTilt: 0,
+      hipYawDeg: 0,
+      leftHipOffsetY: 0,
+      rightHipOffsetY: 0,
+      leftKneeX: 150 - baseHalf * spreadMult,
+      leftKneeY: 624,
+      rightKneeX: 150 + baseHalf * spreadMult,
+      rightKneeY: 624,
+      leftKneeBend: 0.92,
+      rightKneeBend: 0.92,
+      leftAnkleX: 150 - baseHalf * ankleMult,
+      leftAnkleY: 842,
+      rightAnkleX: 150 + baseHalf * ankleMult,
+      rightAnkleY: 842,
+      leftFootTurn: -0.26,
+      rightFootTurn: 0.26,
+      leftHeelLift: 0,
+      rightHeelLift: 0,
+      leftToeLift: 0,
+      rightToeLift: 0,
+      leftFootScaleY: 1.10,
+      rightFootScaleY: 1.10,
+      crossFrontLeg: 0,
+      floorY: SEATED_FLOOR_Y,
+    };
+  }
+
   const swayMult = isMale ? 0.36 : 1.0;
 
   // Subtle automatic hip alignment when upper body is in contrapposto/hip rest pose and legPose is 'natural'
@@ -373,6 +440,7 @@ export function lerpLegPoseState(
     leftFootScaleY: mix(curr.leftFootScaleY, target.leftFootScaleY),
     rightFootScaleY: mix(curr.rightFootScaleY, target.rightFootScaleY),
     crossFrontLeg: mix(curr.crossFrontLeg, target.crossFrontLeg),
+    floorY: mix(curr.floorY ?? FLOOR_Y, target.floorY ?? FLOOR_Y),
   };
 }
 
@@ -749,9 +817,10 @@ const LowerBodyLegsInner: React.FC<LowerBodyLegsProps> = ({
 
   // Convert grounded world-space floor, ankle, and knee coordinates into torso-local SVG space
   // so breathing/shoulder tilt NEVER lifts or slides the feet off the floor!
-  const leftFloorLocal = inverseTransformPoint(legPoseState.leftAnkleX, FLOOR_Y);
-  const rightFloorLocal = inverseTransformPoint(legPoseState.rightAnkleX, FLOOR_Y);
-  const floorCenterLocal = inverseTransformPoint(150 + legPoseState.pelvisShiftX * 0.35, FLOOR_Y);
+  const effectiveFloorY = legPoseState.floorY ?? FLOOR_Y;
+  const leftFloorLocal = inverseTransformPoint(legPoseState.leftAnkleX, effectiveFloorY);
+  const rightFloorLocal = inverseTransformPoint(legPoseState.rightAnkleX, effectiveFloorY);
+  const floorCenterLocal = inverseTransformPoint(150 + legPoseState.pelvisShiftX * 0.35, effectiveFloorY);
 
   const leftAnkleLocal = inverseTransformPoint(legPoseState.leftAnkleX, legPoseState.leftAnkleY);
   const rightAnkleLocal = inverseTransformPoint(legPoseState.rightAnkleX, legPoseState.rightAnkleY);
